@@ -1,0 +1,117 @@
+/* Global reset and box-sizing */
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* Base layout */
+html,
+body {
+  height: 100%;
+  font-family: Arial, Helvetica, sans-serif;
+  background: #f0f0f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+
+/* Calculator container */
+.calculator {
+  max-width: 400px;
+  width: 100%;
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  padding: 1rem;
+}
+
+/* Display */
+.display {
+  width: 100%;
+  font-size: 2rem;
+  text-align: right;
+  padding: 0.5rem;
+  margin-bottom: 0.75rem;
+  border: none;
+  border-radius: 0.5rem;
+  background: #e9e9e9;
+  color: #333;
+}
+
+/* Buttons grid */
+.buttons-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+}
+
+/* Button base style */
+.btn {
+  padding: 0.75rem;
+  font-size: 1.2rem;
+  border: none;
+  border-radius: 0.5rem;
+  background: #f0f0f0;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.1s ease;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn:hover,
+.btn:focus {
+  background: #d4d4d4;
+  outline: none;
+}
+
+/* Operator buttons – distinct appearance */
+.btn[data-key="+"],
+.btn[data-key="-"],
+.btn[data-key="*"],
+.btn[data-key="/"],
+.btn[data-key="="] {
+  background: #ff9500;
+  color: #fff;
+}
+
+.btn[data-key="+"].hover,
+.btn[data-key="-"].hover,
+.btn[data-key="*"].hover,
+.btn[data-key="/"].hover,
+.btn[data-key="="] {
+  /* No extra rule needed – hover handled by generic */
+}
+
+/* Clear button */
+.btn[data-key="C"] {
+  background: #ff3b30;
+  color: #fff;
+}
+
+.btn[data-key="C"]:hover,
+.btn[data-key="C"]:focus {
+  background: #e02c24;
+}
+
+/* Responsive adjustments for mobile devices */
+@media (max-width: 480px) {
+  .calculator {
+    width: 90vw; /* occupy 90% of viewport width */
+    max-width: none; /* remove max-width constraint */
+  }
+
+  .buttons-grid {
+    gap: 1rem; /* larger gap for easier touch */
+  }
+
+  .btn {
+    font-size: 1rem; /* slightly smaller font for mobile */
+    padding: 1rem; /* increase padding for larger touch targets */
+  }
+}
