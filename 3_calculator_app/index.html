@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Calculator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="calculator">
+        <!-- Display area for input and result -->
+        <div id="display" class="display">0</div>
+        <!-- Buttons container -->
+        <div class="buttons">
+            <!-- Row 1: All Clear, Clear Entry, Divide -->
+            <button id="btn-ac" data-action="allClear">AC</button>
+            <button id="btn-ce" data-action="clearEntry">CE</button>
+            <button id="btn-divide" data-action="divide">/</button>
+            <!-- Row 2: 7 8 9 Multiply -->
+            <button id="btn-7" data-action="digit" data-value="7">7</button>
+            <button id="btn-8" data-action="digit" data-value="8">8</button>
+            <button id="btn-9" data-action="digit" data-value="9">9</button>
+            <button id="btn-multiply" data-action="multiply">*</button>
+            <!-- Row 3: 4 5 6 Subtract -->
+            <button id="btn-4" data-action="digit" data-value="4">4</button>
+            <button id="btn-5" data-action="digit" data-value="5">5</button>
+            <button id="btn-6" data-action="digit" data-value="6">6</button>
+            <button id="btn-subtract" data-action="subtract">-</button>
+            <!-- Row 4: 1 2 3 Add -->
+            <button id="btn-1" data-action="digit" data-value="1">1</button>
+            <button id="btn-2" data-action="digit" data-value="2">2</button>
+            <button id="btn-3" data-action="digit" data-value="3">3</button>
+            <button id="btn-add" data-action="add">+</button>
+            <!-- Row 5: 0 Decimal Equals -->
+            <button id="btn-0" data-action="digit" data-value="0">0</button>
+            <button id="btn-decimal" data-action="decimal">.</button>
+            <button id="btn-equals" data-action="equals" class="equals">=</button>
+        </div>
+    </main>
+    <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+:root {
+  /* Color palette */
+  --primary-color: #4a90e2; /* main accent */
+  --accent-color: #ff9500; /* equals button */
+  --neutral-bg: #f2f2f2; /* numbers */
+  --action-bg: #e53935; /* clear / backspace */
+
+  /* Typography */
+  --font-family: 'Segoe UI', Tahoma, Helvetica, Arial, sans-serif;
+  --display-font-size: 2rem;
+  --button-font-size: 1.2rem;
+
+  /* Sizing */
+  --button-size: 60px;
+
+  /* Transitions */
+  --transition-duration: 0.2s;
+}
+
+/* Global layout */
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #e0e0e0;
+  font-family: var(--font-family);
+}
+
+/* Calculator container */
+.calculator {
+  width: 100%;
+  max-width: 400px;
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  padding: 1rem;
+}
+
+/* Display */
+.display {
+  width: 100%;
+  font-size: var(--display-font-size);
+  padding: 0.5rem;
+  text-align: right;
+  border: none;
+  background: #fafafa;
+  border-radius: 8px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.1);
+  color: #212121;
+}
+
+/* Buttons grid */
+.buttons-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* Base button style */
+.btn {
+  width: 100%;
+  height: var(--button-size);
+  font-size: var(--button-font-size);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background var(--transition-duration), transform var(--transition-duration);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Modifier classes */
+.btn-number {
+  background: var(--neutral-bg);
+  color: #212121;
+}
+
+.btn-operator {
+  background: var(--primary-color);
+  color: #ffffff;
+}
+
+.btn-action {
+  background: var(--action-bg);
+  color: #ffffff;
+}
+
+/* Equals button gets the accent colour */
+.btn-action.btn-equals {
+  background: var(--accent-color);
+}
+
+/* Interaction feedback */
+.btn:active,
+.btn.pressed {
+  transform: scale(0.96);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.btn:hover {
+  filter: brightness(0.95);
+}
+
+/* Responsive adjustments */
+@media (max-width: 399px) {
+  :root {
+    --button-size: 48px;
+    --button-font-size: 1rem;
+  }
+}
+
+@media (min-width: 600px) {
+  .calculator {
+    max-width: 500px;
+  }
+  .buttons-grid {
+    gap: 0.75rem;
+  }
+}

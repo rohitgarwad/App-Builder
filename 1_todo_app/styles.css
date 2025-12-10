@@ -1,0 +1,282 @@
+/*
+ * Colourful Todo - Stylesheet
+ * Implements vibrant palette, global styles, layout, components, and responsive design.
+ */
+
+/* ---------------------------------------------------
+   Custom Properties – Colour Palette
+   --------------------------------------------------- */
+:root {
+    --primary: #ff6f61;      /* vibrant coral */
+    --secondary: #6b5b95;    /* muted purple */
+    --accent: #88b04b;       /* fresh green */
+    --bg: #fdfdfd;           /* light background */
+    --text: #333333;         /* default text */
+    --bg-card: #ffffff;      /* card background */
+    --border-radius: 0.5rem;
+    --shadow: rgba(0, 0, 0, 0.1) 0 4px 12px;
+    --transition: all 0.3s ease;
+}
+
+/* ---------------------------------------------------
+   Global Reset & Base Styles
+   --------------------------------------------------- */
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    height: 100%;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    transition: var(--transition);
+}
+
+body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+/* ---------------------------------------------------
+   Main Container – .todo-app
+   --------------------------------------------------- */
+.todo-app {
+    background: var(--bg-card);
+    max-width: 600px;
+    width: 100%;
+    padding: 2rem;
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.todo-app header h1 {
+    text-align: center;
+    color: var(--primary);
+    font-size: 2rem;
+    margin-bottom: 0.5rem;
+}
+
+/* ---------------------------------------------------
+   Form – New Task Input
+   --------------------------------------------------- */
+#new-task-form {
+    display: flex;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+#new-task-input {
+    flex: 1;
+    padding: 0.75rem 1rem;
+    border: 2px solid var(--secondary);
+    border-radius: var(--border-radius);
+    font-size: 1rem;
+    background: var(--bg);
+    color: var(--text);
+    transition: var(--transition);
+}
+
+#new-task-input:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(255, 111, 97, 0.2);
+}
+
+#new-task-form button {
+    padding: 0.75rem 1.5rem;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--border-radius);
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+    font-size: 1rem;
+}
+
+#new-task-form button:hover,
+#new-task-form button:focus {
+    background: #6fa23e; /* slightly darker */
+    outline: none;
+}
+
+/* ---------------------------------------------------
+   Task List
+   --------------------------------------------------- */
+.task-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0;
+    margin: 0;
+}
+
+.task-item {
+    background: var(--bg);
+    padding: 0.75rem 1rem;
+    border-radius: var(--border-radius);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    transition: var(--transition);
+    /* For enter/leave animations */
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* Transition for adding/removing tasks */
+.task-item.adding {
+    opacity: 0;
+    transform: translateY(-10px);
+}
+
+.task-item.removing {
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.drag-handle {
+    cursor: grab;
+    width: 1.2rem;
+    height: 1.2rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--secondary);
+    font-size: 1rem;
+    user-select: none;
+}
+
+.drag-handle:active {
+    cursor: grabbing;
+}
+
+.task-checkbox {
+    width: 1.2rem;
+    height: 1.2rem;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+
+.task-text {
+    flex: 1;
+    font-size: 1rem;
+    word-break: break-word;
+}
+
+.task-actions {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.task-actions button {
+    background: transparent;
+    border: none;
+    color: var(--secondary);
+    cursor: pointer;
+    font-size: 1.2rem;
+    padding: 0.2rem;
+    transition: var(--transition);
+}
+
+.task-actions button:hover {
+    color: var(--primary);
+}
+
+/* Completed state */
+.completed .task-text {
+    text-decoration: line-through;
+    color: #777;
+    opacity: 0.8;
+}
+
+.completed .task-checkbox {
+    accent-color: var(--secondary);
+}
+
+/* ---------------------------------------------------
+   Filter Bar
+   --------------------------------------------------- */
+.filter-bar {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+
+.filter-btn {
+    background: var(--secondary);
+    color: #fff;
+    border: none;
+    border-radius: var(--border-radius);
+    padding: 0.5rem 1rem;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: var(--transition);
+}
+
+.filter-btn:hover {
+    background: #5a4b80; /* darker */
+}
+
+.filter-btn.active {
+    background: var(--primary);
+}
+
+/* ---------------------------------------------------
+   Footer
+   --------------------------------------------------- */
+footer {
+    text-align: center;
+    font-size: 0.85rem;
+    color: #555;
+    margin-top: auto;
+}
+
+/* ---------------------------------------------------
+   Responsive Design
+   --------------------------------------------------- */
+@media (max-width: 480px) {
+    .todo-app {
+        padding: 1.5rem;
+    }
+
+    #new-task-form {
+        flex-direction: column;
+    }
+
+    #new-task-form button {
+        width: 100%;
+    }
+
+    .filter-bar {
+        flex-direction: column;
+    }
+
+    .filter-btn {
+        width: 100%;
+        text-align: center;
+    }
+
+    .task-item {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .task-actions {
+        margin-top: 0.5rem;
+    }
+}
