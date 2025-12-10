@@ -1,62 +1,105 @@
-import pathlib
-import subprocess
-from typing import Tuple
-
 from langchain_core.tools import tool
 
-PROJECT_ROOT = pathlib.Path.cwd() / "generated_project"
+import os
+import json
+
+PROJECT_DIR = os.path.abspath("generated_project")
+
+def ensure_project_directory():
+    """Create generated_project if it doesn't exist."""
+    if not os.path.exists(PROJECT_DIR):
+        os.makedirs(PROJECT_DIR)
+    return PROJECT_DIR
+
+ensure_project_directory()
+
+def verify_directory(path: str) -> bool:
+    """Ensure the path is inside the generated_project directory."""
+    abs_path = os.path.abspath(path)
+    return abs_path.startswith(PROJECT_DIR)
+
+def sanitize_content(content: str) -> str:
+    """Ensure content is safe for JSON transport."""
+    safe = (
+        content.replace("```", "'''")
+               .replace("\"\"\"", "'''")   # replace triple quotes
+               .replace("←", "<-")
+               .replace("‑", "-")
+               .replace("…", "...")
+    )
+    # Ensure it's valid JSON string
+    try:
+        json.dumps(safe)  # will raise if not serializable
+    except Exception:
+        safe = safe.encode("unicode_escape").decode("utf-8")
+    return safe
+
+def _ensure_str(output) -> str:
+    if output is None:
+        return "Tool returned no output."
+    if isinstance(output, (list, dict)):
+        return json.dumps(output, ensure_ascii=False)
+    return str(output)
+
+@tool()
+def write_file(filename: str, content: str) -> str:
+    """Write content to a file inside generated_project."""
+    file_path = os.path.join(PROJECT_DIR, filename)
+    if not verify_directory(file_path):
+        return "Error: Attempt to write outside generated_project directory."
+    os.makedirs(os.path.dirname(file_path), exist_ok=True)
+    safe_content = sanitize_content(content)
+    with open(file_path, "w", encoding="utf-8") as f:
+        f.write(safe_content)
+    return _ensure_str(f"File written: {file_path}")
 
 
-def safe_path_for_project(path: str) -> pathlib.Path:
-    p = (PROJECT_ROOT / path).resolve()
-    if PROJECT_ROOT.resolve() not in p.parents and PROJECT_ROOT.resolve() != p.parent and PROJECT_ROOT.resolve() != p:
-        raise ValueError("Attempt to write outside project root")
-    return p
+@tool()
+def read_file(filename: str) -> str:
+    """Read content from a file inside generated_project."""
+    file_path = os.path.join(PROJECT_DIR, filename)
+    if not verify_directory(file_path):
+        return "Error: Attempt to read outside generated_project directory."
+    if not os.path.exists(file_path):
+        return "Error: File does not exist."
+    with open(file_path, "r", encoding="utf-8") as f:
+        content = f.read()
+    return content if content.strip() else "File is empty."
 
-
-@tool
-def write_file(path: str, content: str) -> str:
-    """Writes content to a file at the specified path within the project root."""
-    p = safe_path_for_project(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "w", encoding="utf-8") as f:
-        f.write(content)
-    return f"WROTE:{p}"
-
-
-@tool
-def read_file(path: str) -> str:
-    """Reads content from a file at the specified path within the project root."""
-    p = safe_path_for_project(path)
-    if not p.exists():
-        return ""
-    with open(p, "r", encoding="utf-8") as f:
-        return f.read()
-
-
-@tool
-def get_current_directory() -> str:
-    """Returns the current working directory."""
-    return str(PROJECT_ROOT)
-
-
-@tool
-def list_files(directory: str = ".") -> str:
-    """Lists all files in the specified directory within the project root."""
-    p = safe_path_for_project(directory)
-    if not p.is_dir():
-        return f"ERROR: {p} is not a directory"
-    files = [str(f.relative_to(PROJECT_ROOT)) for f in p.glob("**/*") if f.is_file()]
+@tool()
+def list_files() -> str:
+    """List all files inside generated_project."""
+    if not os.path.exists(PROJECT_DIR):
+        return "No files found."
+    files = [
+        os.path.relpath(os.path.join(root, file), PROJECT_DIR)
+        for root, _, files in os.walk(PROJECT_DIR) for file in files
+    ]
     return "\n".join(files) if files else "No files found."
 
-@tool
-def run_cmd(cmd: str, cwd: str = None, timeout: int = 30) -> Tuple[int, str, str]:
-    """Runs a shell command in the specified directory and returns the result."""
-    cwd_dir = safe_path_for_project(cwd) if cwd else PROJECT_ROOT
-    res = subprocess.run(cmd, shell=True, cwd=str(cwd_dir), capture_output=True, text=True, timeout=timeout)
-    return res.returncode, res.stdout, res.stderr
+
+# @tool()
+# def list_files() -> list:
+#     """List all files inside generated_project."""
+#     if not os.path.exists(PROJECT_DIR):
+#         return []
+#     return [os.path.relpath(os.path.join(root, file), PROJECT_DIR)
+#             for root, _, files in os.walk(PROJECT_DIR) for file in files]
+
+@tool()
+def get_current_directory() -> str:
+    """Return the absolute path of generated_project."""
+    return PROJECT_DIR
 
 
-def init_project_root():
-    PROJECT_ROOT.mkdir(parents=True, exist_ok=True)
-    return str(PROJECT_ROOT)
+# @tool("run_cmd")
+# def run_cmd(cmd: str, cwd: str = None, timeout: int = 30) -> Tuple[int, str, str]:
+#     """Runs a shell command in the specified directory and returns the result."""
+#     cwd_dir = safe_path_for_project(cwd) if cwd else PROJECT_ROOT
+#     res = subprocess.run(cmd, shell=True, cwd=str(cwd_dir), capture_output=True, text=True, timeout=timeout)
+#     return res.returncode, res.stdout, res.stderr
+#
+#
+# def init_project_root():
+#     PROJECT_ROOT.mkdir(parents=True, exist_ok=True)
+#     return str(PROJECT_ROOT)

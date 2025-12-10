@@ -1,13 +1,13 @@
 from dotenv import load_dotenv
-from langchain.globals import set_verbose, set_debug
+from langchain_core.globals import set_verbose, set_debug
 from langchain_groq.chat_models import ChatGroq
 from langgraph.constants import END
 from langgraph.graph import StateGraph
-from langgraph.prebuilt import create_react_agent
+from langchain.agents import create_agent
 
 from agent.prompts import *
 from agent.states import *
-from agent.tools import write_file, read_file, get_current_directory, list_files
+from agent.tools import write_file, read_file, get_current_directory, list_files, ensure_project_directory
 
 _ = load_dotenv()
 
@@ -15,7 +15,6 @@ set_debug(True)
 set_verbose(True)
 
 llm = ChatGroq(model="openai/gpt-oss-120b")
-
 
 def planner_agent(state: dict) -> dict:
     """Converts user prompt into a structured Plan."""
@@ -63,11 +62,11 @@ def coder_agent(state: dict) -> dict:
         "Use write_file(path, content) to save your changes."
     )
 
-    coder_tools = [read_file, write_file, get_current_directory, list_files]
-    react_agent = create_react_agent(model=llm, tools=coder_tools)
+    coder_tools = [ write_file, read_file, list_files, get_current_directory ]
 
-    react_agent.invoke({"messages": [{"role": "system", "content": system_prompt},
-                                     {"role": "user", "content": user_prompt}]})
+    react_agent = create_agent(model=llm, tools=coder_tools, system_prompt=system_prompt)
+
+    react_agent.invoke({"messages": [{"role": "user", "content": user_prompt}]})
 
     coder_state.current_step_idx += 1
     return {"coder_state": coder_state}
