@@ -2,6 +2,7 @@ from langchain_core.tools import tool
 
 import os
 import json
+import base64
 
 PROJECT_DIR = os.path.abspath("generated_project")
 
@@ -42,29 +43,38 @@ def _ensure_str(output) -> str:
     return str(output)
 
 @tool()
-def write_file(filename: str, content: str) -> str:
-    """Write content to a file inside generated_project."""
+def write_file(filename: str, content_base64: str) -> str:
+    """
+    Write Base64‑encoded content to a file inside generated_project.
+
+    Args:
+        filename: Path relative to generated_project.
+        content_base64: Base64-encoded file content.
+    """
     file_path = os.path.join(PROJECT_DIR, filename)
     if not verify_directory(file_path):
         return "Error: Attempt to write outside generated_project directory."
     os.makedirs(os.path.dirname(file_path), exist_ok=True)
-    safe_content = sanitize_content(content)
+    try:
+        decoded = base64.b64decode(content_base64).decode("utf-8")
+    except Exception as e:
+        return f"Error: Failed to decode Base64 content: {e}"
     with open(file_path, "w", encoding="utf-8") as f:
-        f.write(safe_content)
+        f.write(decoded)
     return _ensure_str(f"File written: {file_path}")
 
 
 @tool()
 def read_file(filename: str) -> str:
-    """Read content from a file inside generated_project."""
+    """Read a file and return Base64‑encoded content."""
     file_path = os.path.join(PROJECT_DIR, filename)
     if not verify_directory(file_path):
         return "Error: Attempt to read outside generated_project directory."
     if not os.path.exists(file_path):
         return "Error: File does not exist."
-    with open(file_path, "r", encoding="utf-8") as f:
-        content = f.read()
-    return content if content.strip() else "File is empty."
+    with open(file_path, "rb") as f:
+        encoded = base64.b64encode(f.read()).decode("utf-8")
+    return encoded if encoded else "file is empty"
 
 @tool()
 def list_files() -> str:

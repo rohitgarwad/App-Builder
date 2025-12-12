@@ -1,0 +1,32 @@
+{% raw %}{% extends 'base.html' %}
+
+{% block title %}{% if product.id %}Edit Product{% else %}Add Product{% endif %}{% endblock %}
+
+{% block content %}
+<h1 class="mb-4">{% if product.id %}Edit Product{% else %}Add Product{% endif %}</h1>
+
+<form method="post" action="{{ request.path }}">
+    <div class="mb-3">
+        <label for="name" class="form-label">Name</label>
+        <input type="text" class="form-control" id="name" name="name" value="{{ product.name|default('') }}" required>
+    </div>
+    <div class="mb-3">
+        <label for="category" class="form-label">Category</label>
+        <input type="text" class="form-control" id="category" name="category" value="{{ product.category|default('') }}" required>
+    </div>
+    <div class="mb-3">
+        <label for="price" class="form-label">Price</label>
+        <input type="number" step="0.01" class="form-control" id="price" name="price" value="{{ product.price|default('') }}" required>
+    </div>
+    <div class="mb-3">
+        <label for="stock" class="form-label">Stock</label>
+        <input type="number" class="form-control" id="stock" name="stock" value="{{ product.stock|default('') }}" required>
+    </div>
+    <div class="mb-3">
+        <label for="low_stock_threshold" class="form-label">Low-stock Threshold</label>
+        <input type="number" class="form-control" id="low_stock_threshold" name="low_stock_threshold" value="{{ product.low_stock_threshold|default('') }}" required>
+    </div>
+    <button type="submit" class="btn btn-primary">Save</button>
+</form>
+{% endblock %}
+{% endraw %}

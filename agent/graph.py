@@ -7,7 +7,7 @@ from langchain.agents import create_agent
 
 from agent.prompts import *
 from agent.states import *
-from agent.tools import write_file, read_file, get_current_directory, list_files, ensure_project_directory
+from agent.tools import write_file, read_file, get_current_directory, list_files
 
 _ = load_dotenv()
 
@@ -55,12 +55,10 @@ def coder_agent(state: dict) -> dict:
     existing_content = read_file.run(current_task.filepath)
 
     system_prompt = coder_system_prompt()
-    user_prompt = (
-        f"Task: {current_task.task_description}\n"
-        f"File: {current_task.filepath}\n"
-        f"Existing content:\n{existing_content}\n"
-        "Use write_file(path, content) to save your changes."
-    )
+    user_prompt = coder_prompt(current_task.task_description,
+                               current_task.filepath,
+                               existing_content
+                               )
 
     coder_tools = [ write_file, read_file, list_files, get_current_directory ]
 

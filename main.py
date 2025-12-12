@@ -30,3 +30,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # build an useful and productive inventory management system for my retail shop using react and other suitable tech stack

@@ -1,0 +1,83 @@
+{% raw %}{% extends 'base.html' %}
+
+{% block title %}Inventory Dashboard{% endblock %}
+
+{% block content %}
+<h1 class="mb-4">Inventory Dashboard</h1>
+
+<!-- Search / Filter Form -->
+<form method="get" action="{{ url_for('index') }}" class="row g-3 mb-4">
+    <div class="col-md-4">
+        <input type="text" name="search" class="form-control" placeholder="Search by name" value="{{ request.args.get('search', '') }}">
+    </div>
+    <div class="col-md-4">
+        {# Build a list of distinct categories from the product list #}
+        {% set ns = namespace(categories=[]) %}
+        {% for p in products %}
+            {% if p.category not in ns.categories %}
+                {% set ns.categories = ns.categories + [p.category] %}
+            {% endif %}
+        {% endfor %}
+        <select name="category" class="form-select">
+            <option value="" {% if not request.args.get('category') %}selected{% endif %}>All Categories</option>
+            {% for cat in ns.categories %}
+                <option value="{{ cat }}" {% if request.args.get('category') == cat %}selected{% endif %}>{{ cat }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <button type="submit" class="btn btn-primary w-100">Filter</button>
+    </div>
+    <div class="col-md-2">
+        <a href="{{ url_for('index') }}" class="btn btn-secondary w-100">Reset</a>
+    </div>
+</form>
+
+<!-- Low-stock Alerts -->
+{% if low_stock_products %}
+    <div class="alert alert-warning" role="alert">
+        <h4 class="alert-heading">Low Stock Alert</h4>
+        <ul class="mb-0">
+            {% for p in low_stock_products %}
+                <li>{{ p.name }} – {{ p.stock }} in stock (threshold: {{ p.low_stock_threshold }})</li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endif %}
+
+<!-- Products Table -->
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Category</th>
+            <th>Price</th>
+            <th>Stock</th>
+            <th>Low-Stock Threshold</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for p in products %}
+            <tr>
+                <td>{{ p.name }}</td>
+                <td>{{ p.category }}</td>
+                <td>${{ '%.2f'|format(p.price) }}</td>
+                <td>{{ p.stock }}</td>
+                <td>{{ p.low_stock_threshold }}</td>
+                <td>
+                    <a href="{{ url_for('edit_product', product_id=p.id) }}" class="btn btn-sm btn-outline-primary me-2">Edit</a>
+                    <form method="post" action="{{ url_for('delete_product', product_id=p.id) }}" style="display:inline;">
+                        <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete {{ p.name }}?');">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="6" class="text-center">No products found.</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}
+{% endraw %}
