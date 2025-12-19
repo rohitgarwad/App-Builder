@@ -8,6 +8,8 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Environment files (keep .sample_env)
 .env
 
 # Jupyter Notebook checkpoints
@@ -15,6 +17,7 @@ wheels/
 
 # Logs
 *.log
+app_builder.log
 
 # IDEs and editors
 .vscode/
@@ -22,3 +25,29 @@ wheels/
 
 # System files
 .DS_Store
+Thumbs.db
+
+# Cache directories
+.cache/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+
+# Test coverage
+htmlcov/
+.coverage
+coverage.xml
+
+# Generated project output
+generated_project/
+
+# Qodo
+.qodo/
+
+# Web frontend
+web/frontend/node_modules/
+web/frontend/dist/
+
+# Exported dependency graphs
+dependency_graph.*
+deps.*

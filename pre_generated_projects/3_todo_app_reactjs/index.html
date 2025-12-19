@@ -1,0 +1,184 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Todo App - Minimal Preview</title>
+    <style>
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 24px; background: #f8fafc; }
+      .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; max-width: 640px; margin: 0 auto; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+      h1 { margin: 0 0 16px; font-size: 22px; }
+      ul { list-style: none; padding: 0; margin: 12px 0; }
+      li { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+      input[type="text"] { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; flex: 1; }
+      button { padding: 8px 12px; border: 1px solid #cbd5e1; background: #f1f5f9; border-radius: 6px; cursor: pointer; }
+      button:hover { background: #e2e8f0; }
+      .row { display: flex; gap: 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <!-- React & ReactDOM (UMD) -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+
+    <!-- Axios (global) -->
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+
+    <!-- Babel in-browser transpiler for JSX (dev-only) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Minimal axios mock to let the UI work without a backend -->
+    <script>
+      (function () {
+        let tasks = [];
+        let idCounter = 1;
+        const delay = (res, ms = 100) => new Promise((r) => setTimeout(() => r(res), ms));
+
+        window.axios = {
+          post(url, body) {
+            if (url === '/tasks') {
+              const t = { id: idCounter++, text: body.task };
+              tasks.push(t);
+              return delay({ data: t });
+            }
+            return Promise.reject(new Error('Unknown POST ' + url));
+          },
+          put(url, body) {
+            const m = url.match(/^\/tasks\/(\d+)$/);
+            if (m) {
+              const id = Number(m[1]);
+              const idx = tasks.findIndex((t) => t.id === id);
+              if (idx !== -1) {
+                tasks[idx] = { ...tasks[idx], text: body.task };
+                return delay({ data: tasks[idx] });
+              }
+              return Promise.reject(new Error('Task not found'));
+            }
+            return Promise.reject(new Error('Unknown PUT ' + url));
+          },
+          delete(url) {
+            const m = url.match(/^\/tasks\/(\d+)$/);
+            if (m) {
+              const id = Number(m[1]);
+              tasks = tasks.filter((t) => t.id !== id);
+              return delay({ data: {} });
+            }
+            return Promise.reject(new Error('Unknown DELETE ' + url));
+          },
+        };
+      })();
+    </script>
+
+    <!-- Inline App using the same logic as src/App.jsx but adapted for globals -->
+    <script type="text/babel">
+      const { useState, useEffect } = React;
+
+      function App() {
+        const [tasks, setTasks] = useState([]);
+        const [newTask, setNewTask] = useState('');
+        const [user, setUser] = useState(null);
+
+        useEffect(() => {
+          const storedUser = localStorage.getItem('user');
+          if (storedUser) {
+            setUser(JSON.parse(storedUser));
+          } else {
+            // Auto-login a demo user for quick preview
+            const demo = { id: 1, name: 'Demo User' };
+            localStorage.setItem('user', JSON.stringify(demo));
+            setUser(demo);
+          }
+        }, []);
+
+        const handleLogin = () => {
+          const demo = { id: 1, name: 'Demo User' };
+          localStorage.setItem('user', JSON.stringify(demo));
+          setUser(demo);
+        };
+
+        const handleLogout = () => {
+          localStorage.removeItem('user');
+          setUser(null);
+        };
+
+        const handleTaskCreate = () => {
+          if (newTask) {
+            axios
+              .post('/tasks', { task: newTask })
+              .then((response) => {
+                setTasks([...tasks, response.data]);
+                setNewTask('');
+              })
+              .catch((error) => {
+                console.error(error);
+              });
+          }
+        };
+
+        const handleTaskEdit = (task) => {
+          axios
+            .put('/tasks/' + task.id, { task: task.text })
+            .then((response) => {
+              setTasks(tasks.map((t) => (t.id === task.id ? response.data : t)));
+            })
+            .catch((error) => {
+              console.error(error);
+            });
+        };
+
+        const handleTaskDelete = (task) => {
+          axios
+            .delete('/tasks/' + task.id)
+            .then(() => {
+              setTasks(tasks.filter((t) => t.id !== task.id));
+            })
+            .catch((error) => {
+              console.error(error);
+            });
+        };
+
+        return (
+          <div className="card">
+            {user ? (
+              <div>
+                <h1>Task List</h1>
+                <div className="row">
+                  <input
+                    type="text"
+                    value={newTask}
+                    onChange={(e) => setNewTask(e.target.value)}
+                    placeholder="New task"
+                  />
+                  <button onClick={handleTaskCreate}>Create Task</button>
+                  <button onClick={handleLogout}>Logout</button>
+                </div>
+                <ul>
+                  {tasks.map((task) => (
+                    <li key={task.id}>
+                      <input
+                        type="text"
+                        value={task.text}
+                        onChange={(e) => handleTaskEdit({ ...task, text: e.target.value })}
+                      />
+                      <button onClick={() => handleTaskDelete(task)}>Delete</button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <div>
+                <h1>Login</h1>
+                <button onClick={handleLogin}>Login</button>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<App />);
+    </script>
+  </body>
+</html>

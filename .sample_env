@@ -1,1 +1,19 @@
-GROQ_API_KEY=<YOUR_API_KEY_HERE>
+# App-Builder Configuration
+# Copy this file to .env and fill in your API keys
+
+# LLM Provider (groq, gemini, openai, anthropic)
+APP_BUILDER_LLM_PROVIDER=groq
+APP_BUILDER_LLM_MODEL=llama-3.3-70b-versatile
+
+# API Keys (set the one for your chosen provider)
+APP_BUILDER_GROQ_API_KEY=<YOUR_GROQ_API_KEY>
+APP_BUILDER_GOOGLE_API_KEY=<YOUR_GOOGLE_API_KEY>
+APP_BUILDER_OPENAI_API_KEY=<YOUR_OPENAI_API_KEY>
+APP_BUILDER_ANTHROPIC_API_KEY=<YOUR_ANTHROPIC_API_KEY>
+
+# Execution settings
+APP_BUILDER_MAX_WORKERS=4
+APP_BUILDER_MAX_RETRIES=3
+
+# Debugging (set to true for verbose logs)
+APP_BUILDER_DEBUG=false
