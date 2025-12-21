@@ -498,6 +498,11 @@ def invoke_with_fallback(prompt, schema):
 - Prevents cross-build contamination
 - Added `get_project_dir()`, `set_project_dir()` functions
 
+### Code Quality Features (NEW)
+- **Syntax Validation**: Added `agent/validation.py` with validators for JS, CSS, HTML, JSON
+- **Few-Shot Examples**: Coder prompt now includes working code examples for React, CSS, HTML, and vanilla JS
+- **Auto-Validation**: Every written file is automatically validated and warnings logged
+
 ---
 
 ## Questions?

@@ -19,7 +19,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_core.globals import set_debug, set_verbose
-from langchain_groq.chat_models import ChatGroq
 from langgraph.constants import END
 from langgraph.graph import StateGraph
 from tenacity import (
@@ -91,14 +90,13 @@ set_verbose(_debug)
 # LLMs and coder agent
 # ------------------------------------------------------------
 
-# Base LLM (no tools)
-# Pass API key from settings if available, otherwise ChatGroq will use GROQ_API_KEY env var
-llm_kwargs = {"model": settings.llm_model}
-if settings.groq_api_key:
-    llm_kwargs["api_key"] = settings.groq_api_key
+# Base LLM - use the configured provider (from settings.llm_provider)
+# This supports OpenRouter, Groq, OpenAI, Anthropic, Gemini, etc.
+from agent.providers import get_provider
 
-llm = ChatGroq(**llm_kwargs)
-logger.info(f"Initialized LLM with model: {settings.llm_model}")
+provider = get_provider(model=settings.llm_model)
+llm = provider.llm
+logger.info(f"Initialized LLM with provider: {settings.llm_provider}, model: {settings.llm_model}")
 
 # Tool-enabled LLM for the CODER agent using native tool calling
 coder_tools = [write_file, read_file, list_files, get_current_directory]
@@ -189,43 +187,72 @@ def parse_xml_tool_call(content: str, default_filepath: str) -> str | None:
     # Fallback: Try to extract content between "content": " and the end
     # This handles cases where the JSON is malformed
     try:
-        # Find the content field and extract everything after it
+        # Find the filename first
+        filename_match = re.search(r'"filename":\s*"([^"]+)"', content)
+        if not filename_match:
+            return None
+        filename = filename_match.group(1)
+        
+        # Find the content field
         content_start = content.find('"content":')
-        if content_start != -1:
-            # Find the filename first
-            filename_match = re.search(r'"filename":\s*"([^"]+)"', content)
-            if filename_match:
-                filename = filename_match.group(1)
-                # Extract content - find the opening quote after "content":
-                after_content = content[content_start + len('"content":'):]
-                quote_start = after_content.find('"')
-                if quote_start != -1:
-                    # Find the closing quote/brace by looking for "}
-                    rest = after_content[quote_start + 1:]
-                    # Look for the pattern that ends the content: "}> or "}
-                    end_patterns = ['"}>', '"}\n', '"}']
-                    end_pos = len(rest)
-                    for end_pattern in end_patterns:
-                        pos = rest.rfind(end_pattern)
-                        if pos != -1 and pos < end_pos:
-                            end_pos = pos
-
-                    if end_pos > 0:
-                        file_content = rest[:end_pos]
-                        # Unescape common escape sequences
-                        file_content = (
-                            file_content.replace("\\n", "\n")
-                            .replace("\\t", "\t")
-                            .replace('\\"', '"')
-                            .replace("\\'", "'")
-                            .replace("\\\\", "\\")
-                        )
-                        # Remove trailing backslashes at line endings (common model artifact)
-                        file_content = re.sub(r'\\\n', '\n', file_content)
-                        file_content = re.sub(r'\\$', '', file_content, flags=re.MULTILINE)
-                        logger.info(f"Parsed XML tool call (fallback) for: {filename}")
-                        result = write_file.invoke({"filename": filename, "content": file_content})
-                        return result
+        if content_start == -1:
+            return None
+        
+        # Find the opening quote of the content value
+        after_content = content[content_start + len('"content":'):]
+        opening_quote = after_content.find('"')
+        if opening_quote == -1:
+            return None
+        
+        # Now properly parse the JSON string by tracking escape sequences
+        # Start after the opening quote
+        string_content = after_content[opening_quote + 1:]
+        
+        # Walk through the string, tracking escapes to find the real closing quote
+        file_content_chars = []
+        i = 0
+        while i < len(string_content):
+            char = string_content[i]
+            
+            if char == '\\' and i + 1 < len(string_content):
+                # Handle escape sequence
+                next_char = string_content[i + 1]
+                if next_char == 'n':
+                    file_content_chars.append('\n')
+                    i += 2
+                elif next_char == 't':
+                    file_content_chars.append('\t')
+                    i += 2
+                elif next_char == 'r':
+                    file_content_chars.append('\r')
+                    i += 2
+                elif next_char == '"':
+                    file_content_chars.append('"')
+                    i += 2
+                elif next_char == '\\':
+                    file_content_chars.append('\\')
+                    i += 2
+                elif next_char == '/':
+                    file_content_chars.append('/')
+                    i += 2
+                else:
+                    # Unknown escape, keep as-is
+                    file_content_chars.append(char)
+                    i += 1
+            elif char == '"':
+                # Unescaped quote means end of string
+                break
+            else:
+                file_content_chars.append(char)
+                i += 1
+        
+        file_content = ''.join(file_content_chars)
+        
+        if file_content.strip():
+            logger.info(f"Parsed XML tool call (fallback) for: {filename}")
+            result = write_file.invoke({"filename": filename, "content": file_content})
+            return result
+            
     except Exception as e:
         logger.warning(f"Fallback parsing failed: {e}")
 
@@ -360,6 +387,83 @@ Do NOT include markdown code blocks (```). Just output the raw code."""
     # Log warning if we couldn't process the response
     logger.warning(f"No tool call detected for {filepath}. Response: {content[:500] if content else 'empty'}...")
     return f"Warning: No action taken for {filepath}"
+
+
+def run_coder_task_with_healing(
+    task_description: str, 
+    filepath: str, 
+    existing_content: str,
+    max_retries: int = 2
+) -> str:
+    """
+    Run a coder task with self-healing on validation failure.
+    
+    If the generated code fails validation, sends the error back to the LLM
+    for correction, up to max_retries times.
+    
+    Args:
+        task_description: The task to execute
+        filepath: Target file path
+        existing_content: Current file content (if any)
+        max_retries: Maximum retry attempts on validation failure
+        
+    Returns:
+        Result message from the coder
+    """
+    from agent.tools import get_project_dir
+    import os
+    
+    # Try to import validation (optional)
+    try:
+        from agent.validation import validate_file, format_errors_for_prompt
+        validation_available = True
+    except ImportError:
+        validation_available = False
+    
+    current_task = task_description
+    
+    for attempt in range(max_retries + 1):
+        # Run the coder task
+        result = run_coder_task(current_task, filepath, existing_content)
+        
+        if not validation_available:
+            return result  # Can't validate, just return
+        
+        # Read the generated file and validate
+        try:
+            file_path = os.path.join(get_project_dir(), filepath)
+            if os.path.exists(file_path):
+                with open(file_path, "r", encoding="utf-8") as f:
+                    content = f.read()
+                
+                validation = validate_file(filepath, content)
+                
+                if validation["valid"]:
+                    if attempt > 0:
+                        logger.info(f"Self-healing successful for {filepath} after {attempt} retry(ies)")
+                    return result
+                
+                # Validation failed
+                if attempt < max_retries:
+                    error_msg = format_errors_for_prompt(validation, filepath)
+                    current_task = f"""
+{task_description}
+
+IMPORTANT: Your previous attempt had validation errors:
+{error_msg}
+
+Please write the corrected code now.
+"""
+                    logger.info(f"Self-healing retry {attempt + 1}/{max_retries} for {filepath}: {validation['errors']}")
+                else:
+                    logger.warning(f"Self-healing exhausted for {filepath}: {validation['errors']}")
+            else:
+                return result  # File wasn't created, return original result
+        except Exception as e:
+            logger.debug(f"Validation check failed for {filepath}: {e}")
+            return result  # Return original result on any validation error
+    
+    return result
 
 
 # ------------------------------------------------------------

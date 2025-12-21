@@ -263,10 +263,129 @@ File writing rules:
 - Include the ENTIRE file content, not just changes
 - Ensure the content is syntactically valid
 
-Common patterns:
-- React component: import React, export default function ComponentName()
-- Python module: docstring, imports, functions/classes
-- CSS: use consistent selectors, group related styles
+=== WORKING CODE EXAMPLES ===
+
+React Component (src/components/Button.jsx):
+```jsx
+import React from 'react';
+
+export default function Button({ onClick, children, disabled = false }) {
+  return (
+    <button 
+      className="btn"
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </button>
+  );
+}
+```
+
+React with State (src/App.jsx):
+```jsx
+import React, { useState } from 'react';
+import Button from './components/Button';
+import './index.css';
+
+export default function App() {
+  const [count, setCount] = useState(0);
+  
+  const handleClick = () => {
+    setCount(prev => prev + 1);
+  };
+  
+  return (
+    <div className="app">
+      <h1>Counter: {count}</h1>
+      <Button onClick={handleClick}>Increment</Button>
+    </div>
+  );
+}
+```
+
+CSS Styling (styles.css):
+```css
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: #f0f0f0;
+}
+
+.app {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.btn {
+  padding: 10px 20px;
+  background: #007bff;
+  color: white;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.btn:hover {
+  background: #0056b3;
+}
+```
+
+HTML Entry Point (index.html):
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My App</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>
+```
+
+Vanilla JavaScript (script.js):
+```javascript
+// DOM Elements
+const form = document.getElementById('form');
+const input = document.getElementById('input');
+const list = document.getElementById('list');
+
+// State
+let items = [];
+
+// Event Listeners
+form.addEventListener('submit', handleSubmit);
+
+// Functions
+function handleSubmit(e) {
+  e.preventDefault();
+  const value = input.value.trim();
+  if (!value) return;
+  
+  items.push({ id: Date.now(), text: value });
+  input.value = '';
+  render();
+}
+
+function render() {
+  list.innerHTML = items.map(item => 
+    `<li>${item.text}</li>`
+  ).join('');
+}
+```
+
+=== END EXAMPLES ===
 
 Error handling:
 - If read_file returns an error, treat it as a new file
@@ -275,3 +394,4 @@ Error handling:
 Remember: Write code that a real developer would be proud of!
 """
     return CODER_SYSTEM_PROMPT
+

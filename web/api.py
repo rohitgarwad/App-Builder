@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from agent.graph import run_coder_task, run_planner_and_architect
+from agent.graph import run_coder_task_with_healing, run_planner_and_architect
 from agent.templates import get_template, list_templates
 from agent.tools import read_file, set_project_dir
 from web.models import (
@@ -303,7 +303,7 @@ async def run_build(job_id: str, prompt: str):
                 existing = read_file.invoke({"filename": current_file})
 
                 # Run coder task
-                result = await asyncio.to_thread(run_coder_task, step.task_description, current_file, existing)
+                result = await asyncio.to_thread(run_coder_task_with_healing, step.task_description, current_file, existing)
 
                 # Check if file was actually written
                 if result and "Warning" in str(result):

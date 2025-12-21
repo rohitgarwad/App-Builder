@@ -1,19 +1,48 @@
 # App-Builder Configuration
 # Copy this file to .env and fill in your API keys
 
-# LLM Provider (groq, gemini, openai, anthropic)
+# ===========================================
+# LLM Provider Configuration
+# ===========================================
+# Available providers: groq (recommended), openrouter, openai, anthropic, gemini
 APP_BUILDER_LLM_PROVIDER=groq
 APP_BUILDER_LLM_MODEL=llama-3.3-70b-versatile
 
-# API Keys (set the one for your chosen provider)
-APP_BUILDER_GROQ_API_KEY=<YOUR_GROQ_API_KEY>
-APP_BUILDER_GOOGLE_API_KEY=<YOUR_GOOGLE_API_KEY>
-APP_BUILDER_OPENAI_API_KEY=<YOUR_OPENAI_API_KEY>
-APP_BUILDER_ANTHROPIC_API_KEY=<YOUR_ANTHROPIC_API_KEY>
+# ===========================================
+# API Keys
+# ===========================================
 
-# Execution settings
+# Groq (RECOMMENDED - fast, free tier, no credit card needed)
+# Get your key at: https://console.groq.com/keys
+GROQ_API_KEY=<YOUR_GROQ_API_KEY>
+
+# OpenRouter (300+ models, but rate limits on free tier)
+OPENROUTER_API_KEY=<YOUR_OPENROUTER_API_KEY>
+
+# OpenAI (GPT-4o, etc. - paid only)
+OPENAI_API_KEY=<YOUR_OPENAI_API_KEY>
+
+# Anthropic (Claude - paid only)
+ANTHROPIC_API_KEY=<YOUR_ANTHROPIC_API_KEY>
+
+# Google (Gemini - limited free tier)
+GOOGLE_API_KEY=<YOUR_GOOGLE_API_KEY>
+
+# ===========================================
+# Execution Settings
+# ===========================================
 APP_BUILDER_MAX_WORKERS=4
 APP_BUILDER_MAX_RETRIES=3
 
-# Debugging (set to true for verbose logs)
+# ===========================================
+# Debugging
+# ===========================================
 APP_BUILDER_DEBUG=false
+
+# ===========================================
+# Groq Models (December 2025)
+# ===========================================
+# llama-3.3-70b-versatile    - Best overall (default)
+# openai/gpt-oss-120b        - Best for complex coding
+# llama-3.1-8b-instant       - Fast, lightweight
+# qwen/qwen3-32b             - Good reasoning

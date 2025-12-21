@@ -248,9 +248,34 @@ def write_file(filename: str, content: str) -> str:
         os.makedirs(parent_dir, exist_ok=True)
 
     try:
+        # Format code before writing (optional, non-blocking)
+        try:
+            from agent.validation import format_code
+            content, was_formatted = format_code(filename, content)
+            if was_formatted:
+                logger.debug(f"Formatted {filename} before writing")
+        except ImportError:
+            pass  # Formatting not available
+        except Exception as fmt_error:
+            logger.debug(f"Formatting skipped for {filename}: {fmt_error}")
+        
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(content)
         logger.info(f"Successfully wrote file: {filename}")
+        
+        # Validate the written content
+        try:
+            from agent.validation import validate_file
+            validation = validate_file(filename, content)
+            if not validation["valid"]:
+                logger.warning(f"Validation errors in {filename}: {validation['errors']}")
+            elif validation["warnings"]:
+                logger.info(f"Validation warnings in {filename}: {validation['warnings']}")
+        except ImportError:
+            pass  # Validation module not available
+        except Exception as val_error:
+            logger.debug(f"Validation skipped for {filename}: {val_error}")
+        
         return _ensure_str(f"File written: {file_path}")
     except PermissionError:
         logger.error(f"Permission denied writing to: {filename}")
@@ -347,3 +372,43 @@ def get_current_directory() -> str:
         Absolute path to the project directory.
     """
     return get_project_dir()
+
+
+def get_dependency_context(depends_on_files: list[str], max_chars_per_file: int = 2000) -> str:
+    """
+    Read already-generated dependency files and format for inclusion in coder prompt.
+    
+    Args:
+        depends_on_files: List of file paths that the current file depends on
+        max_chars_per_file: Maximum characters to include per file (truncates if longer)
+        
+    Returns:
+        Formatted string with dependency file contents, or empty string if none exist
+    """
+    if not depends_on_files:
+        return ""
+    
+    project_dir = get_project_dir()
+    context_parts = []
+    
+    for filepath in depends_on_files:
+        full_path = os.path.join(project_dir, filepath)
+        
+        if os.path.exists(full_path):
+            try:
+                with open(full_path, "r", encoding="utf-8") as f:
+                    content = f.read()
+                
+                # Truncate if too long
+                if len(content) > max_chars_per_file:
+                    content = content[:max_chars_per_file] + "\n... (truncated)"
+                
+                context_parts.append(f"=== {filepath} ===\n{content}")
+            except Exception as e:
+                logger.debug(f"Could not read dependency {filepath}: {e}")
+    
+    if not context_parts:
+        return ""
+    
+    return "\n\n--- DEPENDENCY FILES (already generated) ---\n\n" + "\n\n".join(context_parts) + "\n"
+

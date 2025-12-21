@@ -24,12 +24,13 @@ class Settings(BaseSettings):
     # API Keys
     groq_api_key: str | None = None
     openai_api_key: str | None = None
+    openrouter_api_key: str | None = None
     google_api_key: str | None = None
     anthropic_api_key: str | None = None
 
     # LLM Configuration
     llm_provider: str = "groq"
-    llm_model: str = "llama-3.3-70b-versatile"
+    llm_model: str = "llama-3.3-70b-versatile"  # Best free Groq model for coding
 
     # Execution Configuration
     max_retries: int = 3

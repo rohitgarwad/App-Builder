@@ -202,10 +202,54 @@ class GeminiProvider(LLMProvider):
         return response
 
 
+class OpenRouterProvider(LLMProvider):
+    """OpenRouter LLM provider using LangChain (OpenAI-compatible API)."""
+
+    def __init__(self, model: str | None = None):
+        """Initialize OpenRouter provider with appropriate model default."""
+        # Default to Qwen3 Coder - free and optimized for coding tasks
+        super().__init__(model or "qwen/qwen3-coder:free")
+
+    @property
+    def llm(self) -> BaseChatModel:
+        """Get or create the OpenRouter LLM instance."""
+        if self._llm is None:
+            try:
+                from langchain_openai import ChatOpenAI
+                import os
+                
+                # Check both possible env var names
+                api_key = os.getenv("OPENROUTER_API_KEY") or os.getenv("APP_BUILDER_OPENROUTER_API_KEY")
+                if not api_key:
+                    raise ValueError("OPENROUTER_API_KEY or APP_BUILDER_OPENROUTER_API_KEY environment variable not set")
+                
+                self._llm = ChatOpenAI(
+                    model=self.model_name,
+                    openai_api_key=api_key,
+                    openai_api_base="https://openrouter.ai/api/v1",
+                )
+                logger.info(f"Initialized OpenRouter provider with model: {self.model_name}")
+            except ImportError:
+                raise ImportError("langchain-openai is required for OpenRouter provider")
+        return self._llm
+
+    def invoke(self, prompt: str) -> Any:
+        """Invoke OpenRouter LLM with a prompt."""
+        return self.llm.invoke(prompt)
+
+    def invoke_structured(self, prompt: str, schema: type[T]) -> T:
+        """Invoke OpenRouter LLM and parse into structured schema."""
+        response = self.llm.with_structured_output(schema).invoke(prompt)
+        if response is None:
+            raise ValueError(f"LLM did not return a valid {schema.__name__}")
+        return response
+
+
 # Provider registry
 PROVIDERS: dict[str, type[LLMProvider]] = {
     "groq": GroqProvider,
     "openai": OpenAIProvider,
+    "openrouter": OpenRouterProvider,
     "anthropic": AnthropicProvider,
     "gemini": GeminiProvider,
     "google": GeminiProvider,  # Alias
