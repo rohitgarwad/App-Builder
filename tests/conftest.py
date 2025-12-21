@@ -37,7 +37,7 @@ def temp_project_dir() -> Generator[Path, None, None]:
 @pytest.fixture
 def mock_project_dir(temp_project_dir: Path, monkeypatch) -> Path:
     """
-    Mock the PROJECT_DIR to use a temporary directory.
+    Mock the project directory to use a temporary directory.
 
     Args:
         temp_project_dir: Temporary directory fixture.
@@ -46,7 +46,8 @@ def mock_project_dir(temp_project_dir: Path, monkeypatch) -> Path:
     Returns:
         Path to the mocked project directory.
     """
-    monkeypatch.setattr("agent.tools.PROJECT_DIR", str(temp_project_dir))
+    # Use the new _current_project_dir module variable
+    monkeypatch.setattr("agent.tools._current_project_dir", str(temp_project_dir))
     return temp_project_dir
 
 

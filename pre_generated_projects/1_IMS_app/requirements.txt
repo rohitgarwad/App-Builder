@@ -1,6 +1,0 @@
-# Project dependencies for reproducible environment
-# Install with: pip install -r requirements.txt
-Flask>=2.3.0
-Flask-SQLAlchemy>=3.0.0
-Bootstrap-Flask>=2.2.0
-python-dotenv>=1.0.0

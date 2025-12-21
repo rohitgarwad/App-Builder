@@ -5,6 +5,7 @@
 </p>
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+[![LangChain](https://img.shields.io/badge/LangChain-1.2.0-orange?style=for-the-badge)](https://python.langchain.com/)
 [![Ruff](https://img.shields.io/badge/Linting-Ruff-purple?style=for-the-badge)](https://github.com/astral-sh/ruff)
 [![Tests](https://img.shields.io/badge/Tests-70%20Passing-success?style=for-the-badge)](tests/)
 [![Status](https://img.shields.io/badge/Status-Active-brightgreen?style=for-the-badge)]()
@@ -27,6 +28,8 @@ Takes a natural‑language prompt (e.g., *"Build a modern todo app"*) and orches
 | **📊 Graph Export** | Export dependency graphs as Mermaid, GraphViz, ASCII |
 | **🔄 Incremental Builds** | Skip unchanged files using hash caching |
 | **🖥️ Modern CLI** | Rich terminal UI with Typer |
+| **📁 Project Isolation** | Each build in its own `generated_projects/{name}_{timestamp}/` |
+| **🛡️ Robust Tool Calling** | Forced tool choice with plain LLM fallback |
 
 ---
 

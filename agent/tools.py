@@ -6,6 +6,10 @@ Security features:
 - Path traversal attack prevention
 - File size limits
 - Filename sanitization
+
+Project Isolation:
+- Each project gets its own directory inside generated_projects/
+- Directory name based on project name (sanitized)
 """
 
 import json
@@ -15,23 +19,74 @@ import re
 from typing import Final
 
 from langchain_core.tools import tool
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
 # Constants
-PROJECT_DIR: Final[str] = os.path.abspath("generated_project")
+BASE_PROJECTS_DIR: Final[str] = os.path.abspath("generated_projects")
 MAX_FILE_SIZE_BYTES: Final[int] = 500 * 1024  # 500 KB default limit
 
-
-def ensure_project_directory() -> str:
-    """Create generated_project if it doesn't exist."""
-    if not os.path.exists(PROJECT_DIR):
-        os.makedirs(PROJECT_DIR)
-        logger.info(f"Created project directory: {PROJECT_DIR}")
-    return PROJECT_DIR
+# Current project directory (set dynamically per build)
+_current_project_dir: str | None = None
 
 
-ensure_project_directory()
+def get_project_dir() -> str:
+    """Get the current project directory."""
+    global _current_project_dir
+    if _current_project_dir is None:
+        # Fallback to default for backward compatibility
+        return os.path.abspath("generated_project")
+    return _current_project_dir
+
+
+def set_project_dir(project_name: str) -> str:
+    """
+    Set the project directory for a new build.
+
+    Args:
+        project_name: Name of the project (will be sanitized).
+
+    Returns:
+        Absolute path to the project directory.
+    """
+    global _current_project_dir
+
+    # Sanitize project name for filesystem
+    safe_name = re.sub(r'[^\w\-_]', '_', project_name.strip())
+    safe_name = safe_name[:50]  # Limit length
+    if not safe_name:
+        safe_name = "project"
+
+    # Add timestamp to ensure uniqueness
+    from datetime import datetime
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    dir_name = f"{safe_name}_{timestamp}"
+
+    _current_project_dir = os.path.join(BASE_PROJECTS_DIR, dir_name)
+
+    # Create the directory
+    os.makedirs(_current_project_dir, exist_ok=True)
+    logger.info(f"Set project directory: {_current_project_dir}")
+
+    return _current_project_dir
+
+
+def reset_project_dir():
+    """Reset to no project directory (for testing)."""
+    global _current_project_dir
+    _current_project_dir = None
+
+
+def ensure_base_directory() -> str:
+    """Create generated_projects base directory if it doesn't exist."""
+    if not os.path.exists(BASE_PROJECTS_DIR):
+        os.makedirs(BASE_PROJECTS_DIR)
+        logger.info(f"Created base projects directory: {BASE_PROJECTS_DIR}")
+    return BASE_PROJECTS_DIR
+
+
+ensure_base_directory()
 
 
 def sanitize_filename(filename: str) -> tuple[bool, str]:
@@ -77,7 +132,7 @@ def sanitize_filename(filename: str) -> tuple[bool, str]:
 
 def verify_directory(path: str) -> bool:
     """
-    Ensure the path is safely inside the generated_project directory.
+    Ensure the path is safely inside the current project directory.
 
     Uses realpath to resolve symlinks and prevent symlink attacks.
     Handles Windows drive letter edge cases.
@@ -86,12 +141,13 @@ def verify_directory(path: str) -> bool:
         path: The path to verify.
 
     Returns:
-        True if the path is inside PROJECT_DIR, False otherwise.
+        True if the path is inside the project directory, False otherwise.
     """
     try:
+        project_dir = get_project_dir()
         # Resolve symlinks and get real absolute path
         abs_path = os.path.realpath(path)
-        project_real = os.path.realpath(PROJECT_DIR)
+        project_real = os.path.realpath(project_dir)
 
         # Check if path is under project directory
         common = os.path.commonpath([abs_path, project_real])
@@ -131,18 +187,41 @@ def _ensure_str(output) -> str:
     return str(output)
 
 
-@tool()
+# Pydantic schemas for tool inputs
+class WriteFileInput(BaseModel):
+    """Input schema for write_file tool."""
+    filename: str = Field(
+        description="Relative file path under the project directory (e.g., 'src/App.jsx', 'README.md')"
+    )
+    content: str = Field(
+        description="Complete UTF-8 text content of the file"
+    )
+
+
+class ReadFileInput(BaseModel):
+    """Input schema for read_file tool."""
+    filename: str = Field(
+        description="Relative file path to read from the project directory"
+    )
+
+
+@tool(args_schema=WriteFileInput)
 def write_file(filename: str, content: str) -> str:
     """
-    Write plain text content to a file inside generated_project.
+    Write plain text content to a file inside the project directory.
 
     Args:
-        filename: Path relative to generated_project.
+        filename: Path relative to the project directory.
         content: UTF-8 text file content.
 
     Returns:
         Success message or error description.
     """
+    project_dir = get_project_dir()
+
+    # Ensure project directory exists
+    os.makedirs(project_dir, exist_ok=True)
+
     # Sanitize filename
     is_valid, result = sanitize_filename(filename)
     if not is_valid:
@@ -156,12 +235,12 @@ def write_file(filename: str, content: str) -> str:
         logger.warning(f"File size check failed for {filename}: {size_error}")
         return f"Error: {size_error}"
 
-    file_path = os.path.join(PROJECT_DIR, filename)
+    file_path = os.path.join(project_dir, filename)
 
     # Verify path is inside project directory
     if not verify_directory(file_path):
         logger.warning(f"Attempted write outside project directory: {filename}")
-        return "Error: Attempt to write outside generated_project directory."
+        return "Error: Attempt to write outside project directory."
 
     # Create parent directories
     parent_dir = os.path.dirname(file_path)
@@ -181,17 +260,19 @@ def write_file(filename: str, content: str) -> str:
         return f"Error: Failed to write file: {e}"
 
 
-@tool()
+@tool(args_schema=ReadFileInput)
 def read_file(filename: str) -> str:
     """
     Read a file and return its UTF-8 text content.
 
     Args:
-        filename: Path relative to generated_project.
+        filename: Path relative to the project directory.
 
     Returns:
         File content or error description.
     """
+    project_dir = get_project_dir()
+
     # Sanitize filename
     is_valid, result = sanitize_filename(filename)
     if not is_valid:
@@ -199,12 +280,12 @@ def read_file(filename: str) -> str:
         return f"Error: {result}"
     filename = result
 
-    file_path = os.path.join(PROJECT_DIR, filename)
+    file_path = os.path.join(project_dir, filename)
 
     # Verify path is inside project directory
     if not verify_directory(file_path):
         logger.warning(f"Attempted read outside project directory: {filename}")
-        return "Error: Attempt to read outside generated_project directory."
+        return "Error: Attempt to read outside project directory."
 
     if not os.path.exists(file_path):
         return "Error: File does not exist."
@@ -231,20 +312,22 @@ def read_file(filename: str) -> str:
 @tool()
 def list_files() -> str:
     """
-    List all files inside generated_project.
+    List all files inside the current project directory.
 
     Returns:
         Newline-separated list of file paths, or "No files found."
     """
-    if not os.path.exists(PROJECT_DIR):
+    project_dir = get_project_dir()
+
+    if not os.path.exists(project_dir):
         return "No files found."
 
     files = []
     try:
-        for root, _, filenames in os.walk(PROJECT_DIR):
+        for root, _, filenames in os.walk(project_dir):
             for fname in filenames:
                 full_path = os.path.join(root, fname)
-                rel_path = os.path.relpath(full_path, PROJECT_DIR)
+                rel_path = os.path.relpath(full_path, project_dir)
                 # Normalize to forward slashes for consistency
                 rel_path = rel_path.replace("\\", "/")
                 files.append(rel_path)
@@ -258,9 +341,9 @@ def list_files() -> str:
 @tool()
 def get_current_directory() -> str:
     """
-    Return the absolute path of generated_project.
+    Return the absolute path of the current project directory.
 
     Returns:
         Absolute path to the project directory.
     """
-    return PROJECT_DIR
+    return get_project_dir()

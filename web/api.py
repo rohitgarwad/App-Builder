@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 from agent.graph import run_coder_task, run_planner_and_architect
 from agent.templates import get_template, list_templates
-from agent.tools import PROJECT_DIR, read_file
+from agent.tools import read_file, set_project_dir
 from web.models import (
     BuildProgress,
     BuildRequest,
@@ -125,6 +125,7 @@ async def start_build(request: BuildRequest):
         "started_at": time.time(),
         "files": [],
         "error": None,
+        "project_dir": None,  # Will be set during build
     }
 
     # Start build in background
@@ -163,10 +164,15 @@ async def download_project(job_id: str):
     if job["status"] != BuildStatus.COMPLETED:
         raise HTTPException(status_code=400, detail="Build not completed")
 
+    # Get the project directory for this job
+    project_dir = job.get("project_dir")
+    if not project_dir:
+        raise HTTPException(status_code=500, detail="Project directory not found")
+
     # Create ZIP in memory
     zip_buffer = BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        project_path = Path(PROJECT_DIR)
+        project_path = Path(project_dir)
         if project_path.exists():
             for file_path in project_path.rglob("*"):
                 if file_path.is_file():
@@ -189,7 +195,12 @@ async def get_file_content(job_id: str, file_path: str):
     if job_id not in active_jobs:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    full_path = Path(PROJECT_DIR) / file_path
+    job = active_jobs[job_id]
+    project_dir = job.get("project_dir")
+    if not project_dir:
+        raise HTTPException(status_code=500, detail="Project directory not found")
+
+    full_path = Path(project_dir) / file_path
     if not full_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -248,7 +259,11 @@ async def run_build(job_id: str, prompt: str):
         job["project_name"] = plan.name
         job["description"] = plan.description
         job["techstack"] = plan.techstack
-        job["files"] = [{"path": f.path, "purpose": f.purpose} for f in plan.files]
+        job["files"] = [{"path": step.filepath, "purpose": step.task_description[:100]} for step in task_plan.implementation_steps]
+
+        # Set up project directory with the project name
+        project_dir = set_project_dir(plan.name)
+        job["project_dir"] = project_dir
 
         # Update status: Coding
         job["status"] = BuildStatus.CODING
@@ -259,13 +274,14 @@ async def run_build(job_id: str, prompt: str):
             BuildProgress(
                 job_id=job_id,
                 status=BuildStatus.CODING,
-                message=f"Generating {total_files} files...",
+                message=f"Generating {total_files} files in {Path(project_dir).name}...",
                 progress_percent=20,
                 files_total=total_files,
             ),
         )
 
         # Generate each file
+        failed_files = []
         for i, step in enumerate(task_plan.implementation_steps):
             current_file = step.filepath
 
@@ -274,19 +290,46 @@ async def run_build(job_id: str, prompt: str):
                 BuildProgress(
                     job_id=job_id,
                     status=BuildStatus.CODING,
-                    message=f"Writing {current_file}...",
-                    progress_percent=20 + int(70 * (i / total_files)),
+                    message=f"Writing {current_file} ({i+1}/{total_files})...",
+                    progress_percent=20 + int(70 * ((i + 1) / total_files)),
                     current_file=current_file,
                     files_completed=i,
                     files_total=total_files,
                 ),
             )
 
-            # Read existing content (if any)
-            existing = read_file.invoke({"filename": current_file})
+            try:
+                # Read existing content (if any)
+                existing = read_file.invoke({"filename": current_file})
 
-            # Run coder task
-            await asyncio.to_thread(run_coder_task, step.task_description, current_file, existing)
+                # Run coder task
+                result = await asyncio.to_thread(run_coder_task, step.task_description, current_file, existing)
+
+                # Check if file was actually written
+                if result and "Warning" in str(result):
+                    failed_files.append(current_file)
+            except Exception as file_error:
+                # Log but continue with other files
+                import logging
+                logging.getLogger(__name__).error(f"Failed to generate {current_file}: {file_error}")
+                failed_files.append(current_file)
+                await manager.send_progress(
+                    job_id,
+                    BuildProgress(
+                        job_id=job_id,
+                        status=BuildStatus.CODING,
+                        message=f"Error generating {current_file}, continuing...",
+                        progress_percent=20 + int(70 * ((i + 1) / total_files)),
+                        current_file=current_file,
+                        files_completed=i,
+                        files_total=total_files,
+                    ),
+                )
+
+        # Report any failures
+        if failed_files:
+            import logging
+            logging.getLogger(__name__).warning(f"Build completed with {len(failed_files)} failed files: {failed_files}")
 
         # Completed
         job["status"] = BuildStatus.COMPLETED
@@ -295,7 +338,7 @@ async def run_build(job_id: str, prompt: str):
             BuildProgress(
                 job_id=job_id,
                 status=BuildStatus.COMPLETED,
-                message="Build completed successfully!",
+                message=f"Build completed! Project saved to {Path(project_dir).name}",
                 progress_percent=100,
                 files_completed=total_files,
                 files_total=total_files,

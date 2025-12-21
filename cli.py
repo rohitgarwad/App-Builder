@@ -121,7 +121,7 @@ def plan(
 
     Runs Planner and Architect to create the project structure.
     """
-    from agent.graph import run_planner_and_architect
+    from agent.graph import run_planner_and_architect, validate_plan_and_taskplan
 
     print_header()
 
@@ -145,6 +145,17 @@ def plan(
             progress.update(task, completed=True)
             print_error(f"Planning failed: {e}")
             raise typer.Exit(1)
+
+    # Validate plan-architect sync
+    report = validate_plan_and_taskplan(plan, task_plan)
+    if report["issues"]:
+        console.print("\n[bold red]⚠️ Sync Issues Detected:[/bold red]")
+        for issue in report["issues"]:
+            print_error(issue)
+    if report["warnings"]:
+        console.print("\n[bold yellow]Warnings:[/bold yellow]")
+        for warning in report["warnings"]:
+            console.print(f"  [yellow]• {warning}[/yellow]")
 
     # Display plan
     print_json_block("Project Plan", plan.model_dump_json(indent=2))

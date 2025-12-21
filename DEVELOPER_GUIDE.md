@@ -473,6 +473,33 @@ def invoke_with_fallback(prompt, schema):
 
 ---
 
+## 🆕 December 2025 Improvements
+
+### LangChain 1.2.0 Migration
+- Upgraded from LangChain 1.1.x to **1.2.0**
+- Migrated from deprecated `create_react_agent` (langgraph) to new `create_agent` API
+- Updated `langchain-core` to 1.2.4
+
+### Enhanced Prompts for Complete Projects
+- **Planner prompt**: Now requires mandatory files by tech stack (React/Vite, Vanilla JS, Node.js)
+- **Architect prompt**: Includes import path validation and detailed task descriptions
+- Projects now generate with proper `package.json`, `vite.config.js`, `main.jsx` entry points
+
+### Bug Fixes
+| Issue | Root Cause | Fix |
+|-------|------------|-----|
+| CSS with literal `\n` | JSON parsing path had no unescape logic | Added consistent unescape to both JSON and fallback paths |
+| Wrong files in Web UI | API used `plan.files` instead of `task_plan.implementation_steps` | Changed to use architect's actual implementation steps |
+| Trailing backslashes | XML fallback parser didn't clean `\` at line endings | Added regex cleanup: `re.sub(r'\\$', '', content)` |
+| f-string errors in prompts | Curly braces `{todo}` interpreted as Python vars | Replaced with parentheses `(todo)` |
+
+### Project Isolation
+- Each build now creates a unique directory: `generated_projects/{name}_{timestamp}/`
+- Prevents cross-build contamination
+- Added `get_project_dir()`, `set_project_dir()` functions
+
+---
+
 ## Questions?
 
 If you're stuck:

@@ -32,25 +32,67 @@ Plan requirements:
    - Be specific (e.g., "Add new todo items" not just "todos")
    - Include both user-facing and technical features
 
-5. **files**: Complete list of files to create. For each file:
-   - path: Relative path under generated_project (e.g., "src/App.jsx", "README.md")
-   - purpose: What this file is for
+5. **files**: Complete list of files to create. CRITICAL: Include ALL required files!
 
-File structure best practices:
-- Always include a README.md with setup instructions
-- Use standard directory structure for the tech stack:
-  - React: src/components/, src/App.jsx, index.html
-  - Python: src/, main.py, requirements.txt
-  - Node: src/, package.json, index.js
-- Include configuration files (e.g., vite.config.js, tsconfig.json)
-- Include styling files (CSS, SCSS, or styled-components)
-- Keep components in separate files for maintainability
+=== MANDATORY FILES BY TECH STACK ===
+
+For React projects (ALWAYS use Vite), you MUST include:
+- package.json (with scripts: dev, build, preview)
+- vite.config.js (Vite configuration with React plugin)
+- index.html (HTML entry with <script type="module" src="/src/main.jsx">)
+- src/main.jsx (Entry: import App, ReactDOM.createRoot, render App)
+- src/App.jsx (Main App component - imports all child components)
+- src/index.css (Global styles)
+- README.md (Setup: npm install, npm run dev)
+
+For Vanilla HTML/CSS/JS projects (NO React), you MUST include:
+- index.html (with <script src="script.js">)
+- styles.css
+- script.js (vanilla JavaScript, NO imports from npm)
+- README.md
+
+For Node.js/Express projects, you MUST include:
+- package.json (with start script)
+- server.js or index.js
+- README.md
+
+=== IMPORT PATH RULES (CRITICAL) ===
+
+1. Files in src/components/ are imported with relative paths:
+   - From src/main.jsx: import App from './App'
+   - From src/App.jsx: import TodoList from './components/TodoList'
+   
+2. Files in src/utils/ are imported with relative paths:
+   - From src/App.jsx: import loadTodos, saveTodos from './utils/storage'
+
+3. NEVER mix React imports with vanilla JS:
+   - If using React: ALL files need bundler (Vite)
+   - If vanilla JS: NO npm imports, NO JSX
+
+=== FILE STRUCTURE ===
+
+React/Vite project structure:
+```
+package.json
+vite.config.js
+index.html
+src/
+  main.jsx         <- Entry point
+  App.jsx          <- Main component
+  index.css
+  components/
+    TodoList.jsx
+    TodoItem.jsx
+  utils/
+    storage.js
+README.md
+```
 
 Think step by step:
-1. What is the user building?
-2. What tech stack makes sense?
-3. What features must it have?
-4. What files are needed to implement those features?
+1. Is this a React app? -> Use Vite structure
+2. Is this vanilla JS? -> Simple HTML/CSS/JS, no bundler
+3. List ALL files including config files
+4. Verify import paths match file locations
 """
     return PLANNER_PROMPT
 
@@ -70,37 +112,74 @@ For each file in Plan.files, create an ImplementationTask with:
 - task_description: Detailed description of what to implement (be specific!)
 - depends_on_files: List of files that must be created BEFORE this one
 
-Dependency rules (CRITICAL):
+=== CRITICAL: STRICT FILE LIST ===
+
+IMPORTANT: You MUST only create tasks for files listed in Plan.files.
+- Do NOT invent new files
+- Do NOT add files that are not in the Plan
+- If the Plan is missing files, create tasks ONLY for what's in the Plan
+
+Before creating tasks, verify your task filepaths match Plan.files exactly.
+
+=== TASK DESCRIPTION REQUIREMENTS ===
+
+For **package.json**:
+- Include exact dependencies with versions
+- Scripts MUST be: "dev": "vite", "build": "vite build", "preview": "vite preview"
+- Example: "Create package.json with name 'todoapp', type: 'module', scripts (dev: vite, build: vite build), dependencies (react: ^18.2.0, react-dom: ^18.2.0), devDependencies (vite: ^5.0.0, @vitejs/plugin-react: ^4.2.0)"
+
+For **vite.config.js**:
+- MUST configure React plugin
+- Example: "Create vite.config.js: import defineConfig from 'vite', import react from '@vitejs/plugin-react', export default defineConfig with plugins: [react()]"
+
+For **Entry point (src/main.jsx)**:
+- Import App from './App' (same directory)
+- Example: "Create src/main.jsx: import React, import ReactDOM from 'react-dom/client', import App from './App', import './index.css', createRoot(document.getElementById('root')).render(<App />)"
+
+For **App component (src/App.jsx)**:
+- Import components from './components/ComponentName'
+- Import utils from './utils/filename'
+- Example: "Create src/App.jsx: import useState from 'react', import TodoList from './components/TodoList', import loadTodos and saveTodos from './utils/storage'. State: todos array. Handlers: addTodo, deleteTodo, toggleComplete."
+
+For **Child components**:
+- Specify props they receive
+- Specify what they render
+- Example: "Create TodoItem.jsx: Receives props (todo, onToggle, onDelete). Renders checkbox, todo text, delete button. Calls onToggle(todo.id) on checkbox change, onDelete(todo.id) on button click."
+
+For **Utility files**:
+- List EVERY function to export
+- Describe each function's purpose, parameters, return value
+- Example: "Create storage.js: Export functions loadTodos() to read from localStorage and return parsed array or [], saveTodos(todos) to stringify and save to localStorage."
+
+For **index.html**:
+- Specify exact script/link tags with correct paths
+- Ensure paths match actual file locations
+- Example: "Create index.html with DOCTYPE, viewport meta, title, link to src/index.css, div#root, script type=module src='src/main.jsx'"
+
+For **CSS files**:
+- Describe key styles to include
+- Example: "Create index.css with CSS reset, body styles, .app container, .todo-item styling, button hover effects"
+
+=== DEPENDENCY RULES ===
+
 1. depends_on_files MUST only contain paths from Plan.files
 2. Only include TRUE implementation dependencies:
    - Utility files → Components that use them
-   - API clients → Components that call them
-   - Types/Models → Files that import them
-   - Base components → Composite components
-   - Config files → Files that read config
+   - Child components → Parent components that import them
 3. Do NOT include false dependencies:
    - README never depends on code
    - Styles rarely depend on components
-   - Test files depend on what they test
-4. Do NOT create circular dependencies (A→B→A is INVALID)
-5. If a file can be implemented independently, depends_on_files = []
+   - package.json and config files have no dependencies
+4. Do NOT create circular dependencies
 
-Ordering rules:
-- Tasks MUST be ordered so dependencies come first
-- A task must appear AFTER all tasks in its depends_on_files
+=== ORDERING RULES ===
 
-Task description best practices:
-- Be SPECIFIC about what the file should contain
-- Mention key functions, components, or classes to create
-- Specify imports from other project files
-- Include any important logic or algorithms
-
-Example task descriptions:
-- BAD: "Create the App component"
-- GOOD: "Create the main App component that imports Header, TodoList, and Footer components. Include state for todos array and functions for addTodo, deleteTodo, toggleComplete. Render all child components and pass appropriate props."
-
-- BAD: "Create utility functions"
-- GOOD: "Create utility functions: formatDate(date) for displaying dates, generateId() for unique IDs, and filterTodos(todos, filter) for filtering by status."
+1. package.json and config files FIRST (no dependencies)
+2. index.html EARLY (no code dependencies)
+3. Utility files BEFORE components that use them
+4. Child components BEFORE parent components
+5. Entry point (main.jsx) AFTER App.jsx
+6. README.md LAST
 
 Project Plan (JSON string):
 {plan}

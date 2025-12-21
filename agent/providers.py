@@ -186,8 +186,8 @@ class GeminiProvider(LLMProvider):
                     google_api_key=api_key,
                 )
                 logger.info(f"Initialized Gemini provider with model: {self.model_name}")
-            except ImportError:
-                raise ImportError("langchain-google-genai is required for Gemini provider")
+            except ImportError as exc:
+                raise ImportError("langchain-google-genai is required for Gemini provider") from exc
         return self._llm
 
     def invoke(self, prompt: str) -> Any:

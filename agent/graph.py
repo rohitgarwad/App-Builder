@@ -17,11 +17,11 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from dotenv import load_dotenv
+from langchain.agents import create_agent
 from langchain_core.globals import set_debug, set_verbose
 from langchain_groq.chat_models import ChatGroq
 from langgraph.constants import END
 from langgraph.graph import StateGraph
-from langgraph.prebuilt import create_react_agent
 from tenacity import (
     before_sleep_log,
     retry,
@@ -38,7 +38,7 @@ from agent.prompts import (
     planner_prompt,
 )
 from agent.states import CoderState, Plan, TaskPlan
-from agent.tools import PROJECT_DIR, get_current_directory, list_files, read_file, write_file
+from agent.tools import get_current_directory, get_project_dir, list_files, read_file, write_file
 
 # ------------------------------------------------------------
 # Logging setup
@@ -108,11 +108,18 @@ coder_system = coder_system_prompt()
 # This tells the model to use JSON tool calls instead of text-based format
 llm_with_tools = llm.bind_tools(coder_tools)
 
-# Use langgraph's create_react_agent with the tool-bound model
-coder_agent_runnable = create_react_agent(
-    model=llm_with_tools,
+# FOCUSED binding: Only write_file tool with forced tool_choice
+# This prevents the model from calling list_files/read_file instead of write_file
+llm_write_only = llm.bind_tools(
+    [write_file],
+    tool_choice="any"  # Force the model to always call a tool (which can only be write_file)
+)
+
+# Create agent using the new LangChain 1.2.0 API (replaces deprecated create_react_agent)
+coder_agent_runnable = create_agent(
+    model=llm,  # Pass plain model, not tool-bound
     tools=coder_tools,
-    prompt=coder_system,
+    system_prompt=coder_system,
 )
 
 
@@ -121,45 +128,106 @@ def parse_xml_tool_call(content: str, default_filepath: str) -> str | None:
     Parse XML-format tool calls from content or error messages.
 
     Handles: <function=write_file {"filename": "...", "content": "..."}>
+    Also handles 'failed_generation' error responses.
     Returns the result of the tool call, or None if parsing failed.
     """
+    import json
     import re
 
     if not content:
         return None
 
-    # Try to extract filename and content using multiple patterns
-    patterns = [
-        # Pattern 1: JSON in the function tag
-        (r'"filename":\s*"([^"]+)"', r'"content":\s*"((?:[^"\\]|\\.)*)"'),
-        # Pattern 2: Looser pattern for escaped content
-        (r'"filename"\s*:\s*"([^"]+)"', r'"content"\s*:\s*"(.*?)"(?:\s*\}|\s*\<)'),
+    # Try to extract the JSON object from various formats
+    json_patterns = [
+        # Pattern 1: <function=write_file {...}>
+        r'<function=write_file\s*(\{.*?\})\s*>',
+        # Pattern 2: {"name": "write_file", "arguments": {...}}
+        r'"arguments"\s*:\s*(\{[^}]+\})',
+        # Pattern 3: Just find a JSON object with filename and content
+        r'(\{"filename":\s*"[^"]+",\s*"content":\s*".*?"\s*\})',
+        # Pattern 4: failed_generation field containing JSON
+        r"'failed_generation':\s*'(\{.*?\})'",
     ]
 
-    for filename_pattern, content_pattern in patterns:
-        filename_match = re.search(filename_pattern, content)
-        content_match = re.search(content_pattern, content, re.DOTALL)
-
-        if filename_match and content_match:
+    for pattern in json_patterns:
+        matches = re.findall(pattern, content, re.DOTALL)
+        for match in matches:
             try:
-                filename = filename_match.group(1)
-                file_content = content_match.group(1)
+                # Clean up the JSON string
+                json_str = match.strip()
+                # Handle escaped quotes in the JSON
+                if json_str.startswith("'{") or json_str.startswith('"{'):
+                    json_str = json_str[1:-1]
 
-                # Unescape common escape sequences
-                file_content = (
-                    file_content.replace("\\n", "\n")
-                    .replace("\\t", "\t")
-                    .replace('\\"', '"')
-                    .replace("\\'", "'")
-                    .replace("\\\\", "\\")
-                )
+                # Try to parse as JSON
+                data = json.loads(json_str)
 
-                logger.info(f"Parsed XML tool call for: {filename}")
-                result = write_file.invoke({"filename": filename, "content": file_content})
-                return result
+                if "filename" in data and "content" in data:
+                    filename = data["filename"]
+                    file_content = data["content"]
+                    # Unescape common escape sequences (some models double-escape)
+                    if "\\n" in file_content or "\\t" in file_content:
+                        file_content = (
+                            file_content.replace("\\n", "\n")
+                            .replace("\\t", "\t")
+                            .replace('\\"', '"')
+                            .replace("\\'", "'")
+                            .replace("\\\\", "\\")
+                        )
+                        # Remove trailing backslashes at line endings
+                        file_content = re.sub(r'\\\n', '\n', file_content)
+                        file_content = re.sub(r'\\$', '', file_content, flags=re.MULTILINE)
+                    logger.info(f"Parsed XML tool call for: {filename}")
+                    result = write_file.invoke({"filename": filename, "content": file_content})
+                    return result
+            except json.JSONDecodeError:
+                continue
             except Exception as e:
                 logger.warning(f"Failed to execute parsed tool call: {e}")
                 continue
+
+    # Fallback: Try to extract content between "content": " and the end
+    # This handles cases where the JSON is malformed
+    try:
+        # Find the content field and extract everything after it
+        content_start = content.find('"content":')
+        if content_start != -1:
+            # Find the filename first
+            filename_match = re.search(r'"filename":\s*"([^"]+)"', content)
+            if filename_match:
+                filename = filename_match.group(1)
+                # Extract content - find the opening quote after "content":
+                after_content = content[content_start + len('"content":'):]
+                quote_start = after_content.find('"')
+                if quote_start != -1:
+                    # Find the closing quote/brace by looking for "}
+                    rest = after_content[quote_start + 1:]
+                    # Look for the pattern that ends the content: "}> or "}
+                    end_patterns = ['"}>', '"}\n', '"}']
+                    end_pos = len(rest)
+                    for end_pattern in end_patterns:
+                        pos = rest.rfind(end_pattern)
+                        if pos != -1 and pos < end_pos:
+                            end_pos = pos
+
+                    if end_pos > 0:
+                        file_content = rest[:end_pos]
+                        # Unescape common escape sequences
+                        file_content = (
+                            file_content.replace("\\n", "\n")
+                            .replace("\\t", "\t")
+                            .replace('\\"', '"')
+                            .replace("\\'", "'")
+                            .replace("\\\\", "\\")
+                        )
+                        # Remove trailing backslashes at line endings (common model artifact)
+                        file_content = re.sub(r'\\\n', '\n', file_content)
+                        file_content = re.sub(r'\\$', '', file_content, flags=re.MULTILINE)
+                        logger.info(f"Parsed XML tool call (fallback) for: {filename}")
+                        result = write_file.invoke({"filename": filename, "content": file_content})
+                        return result
+    except Exception as e:
+        logger.warning(f"Fallback parsing failed: {e}")
 
     return None
 
@@ -187,42 +255,66 @@ def run_coder_task(task_description: str, filepath: str, existing_content: str) 
     ]
 
     try:
-        # Invoke the tool-bound LLM
-        response = llm_with_tools.invoke(messages)
+        # Invoke the FOCUSED write-only LLM (forces write_file tool call)
+        response = llm_write_only.invoke(messages)
     except Exception as api_error:
         # ULTIMATE FIX: Intercept API errors that contain failed_generation
         error_str = str(api_error)
 
         if "failed_generation" in error_str or "<function=" in error_str:
-            logger.warning(f"Caught XML tool call error, attempting to parse: {filepath}")
+            logger.warning(f"Caught tool call error, attempting to parse: {filepath}")
 
             # Try to parse the failed generation from the error
             result = parse_xml_tool_call(error_str, filepath)
             if result:
                 return result
 
-            # If that didn't work, try extracting just the error message body
-            try:
-                # Look for the error JSON in the string
-                error_json_match = re.search(
-                    r"\{['\"]error['\"]:\s*\{.*?\}\}", error_str, re.DOTALL
-                )
-                if error_json_match:
-                    # Try to parse and extract failed_generation
-                    error_text = error_json_match.group(0).replace("'", '"')
-                    result = parse_xml_tool_call(error_text, filepath)
-                    if result:
-                        return result
-            except Exception:
-                pass
+        # FALLBACK: Retry with plain LLM (no tools) and extract code from markdown
+        logger.warning(f"Tool calling failed for {filepath}, trying plain LLM fallback...")
+        try:
+            # Ask model to just output the code directly
+            plain_prompt = f"""Write the complete code for the file: {filepath}
 
-            logger.error(f"Could not parse failed_generation for {filepath}")
+Task: {task_description}
+
+IMPORTANT: Output ONLY the code, no explanations. Start with the code immediately.
+If this is a React/JSX file, start with import statements.
+If this is a Python file, start with imports.
+If this is a config file, start with the config object.
+
+Do NOT include markdown code blocks (```). Just output the raw code."""
+
+            from langchain_core.messages import HumanMessage
+            plain_response = llm.invoke([HumanMessage(content=plain_prompt)])
+            plain_content = plain_response.content if hasattr(plain_response, "content") else str(plain_response)
+
+            if plain_content and plain_content.strip():
+                # Clean up any markdown code blocks if present
+                clean_content = plain_content.strip()
+                # Remove markdown code block wrapper if present
+                if clean_content.startswith("```"):
+                    lines = clean_content.split("\n")
+                    # Remove first line (```language)
+                    lines = lines[1:]
+                    # Remove last line if it's just ```
+                    if lines and lines[-1].strip() == "```":
+                        lines = lines[:-1]
+                    clean_content = "\n".join(lines)
+
+                if clean_content.strip():
+                    result = write_file.invoke({"filename": filepath, "content": clean_content})
+                    logger.info(f"Wrote file using plain LLM fallback: {filepath}")
+                    return result
+        except Exception as fallback_error:
+            logger.error(f"Plain LLM fallback also failed for {filepath}: {fallback_error}")
 
         # Re-raise if we couldn't handle it
         raise
 
     # Check for native tool calls first (JSON format)
     if hasattr(response, "tool_calls") and response.tool_calls:
+        tool_names_called = [tc.get("name", "") for tc in response.tool_calls]
+
         for tool_call in response.tool_calls:
             tool_name = tool_call.get("name", "")
             tool_args = tool_call.get("args", {})
@@ -232,14 +324,21 @@ def run_coder_task(task_description: str, filepath: str, existing_content: str) 
                 logger.info(f"Successfully wrote file: {tool_args.get('filename', filepath)}")
                 return result
             elif tool_name == "read_file":
+                # Execute but don't return - we still need to write the file
                 result = read_file.invoke(tool_args)
-                return result
+                logger.debug(f"LLM called read_file: {tool_args}")
             elif tool_name == "list_files":
+                # Execute but don't return - we still need to write the file
                 result = list_files.invoke(tool_args)
-                return result
+                logger.debug("LLM called list_files")
             elif tool_name == "get_current_directory":
+                # Execute but don't return - we still need to write the file
                 result = get_current_directory.invoke(tool_args)
-                return result
+                logger.debug("LLM called get_current_directory")
+
+        # If we had tool calls but none was write_file, log and fall through to content fallback
+        if "write_file" not in tool_names_called:
+            logger.warning(f"LLM called {tool_names_called} but NOT write_file for {filepath} - trying content fallback")
 
     # Fallback: Parse XML-format tool calls from response content
     content = response.content if hasattr(response, "content") else str(response)
@@ -258,8 +357,9 @@ def run_coder_task(task_description: str, filepath: str, existing_content: str) 
                 result = write_file.invoke({"filename": filepath, "content": content_stripped})
                 logger.info(f"Wrote file from content: {filepath}")
                 return result
-
-    return "No action taken"
+    # Log warning if we couldn't process the response
+    logger.warning(f"No tool call detected for {filepath}. Response: {content[:500] if content else 'empty'}...")
+    return f"Warning: No action taken for {filepath}"
 
 
 # ------------------------------------------------------------
@@ -298,7 +398,7 @@ def invoke_with_structured_output(prompt: str, model_class: type[T]) -> T:
     """
     Invoke LLM with structured output, with fallback for models that don't support it.
 
-    Tries native structured output first, then falls back to JSON parsing from content.
+    Tries native structured output first, then falls back to JSON/YAML parsing from content.
     """
     try:
         # Try native structured output first
@@ -310,29 +410,71 @@ def invoke_with_structured_output(prompt: str, model_class: type[T]) -> T:
         # If the error indicates the model didn't use tool calling, try fallback
         if "tool" in error_str.lower() or "function" in error_str.lower():
             logger.warning(f"Structured output failed, trying JSON fallback: {e}")
+
+            # Check if the error contains the actual response in failed_generation
+            if "failed_generation" in error_str:
+                # Try to extract JSON from the failed_generation field
+                fg_match = re.search(r"'failed_generation':\s*['\"](.+?)['\"](?:\}\}|\}$)", error_str, re.DOTALL)
+                if fg_match:
+                    fg_content = fg_match.group(1)
+                    # Unescape
+                    fg_content = fg_content.replace("\\n", "\n").replace('\\"', '"')
+                    try:
+                        # Try to find JSON in the failed_generation
+                        json_match = re.search(r"\{[\s\S]*\}", fg_content)
+                        if json_match:
+                            data = json.loads(json_match.group(0))
+                            return model_class.model_validate(data)
+                    except Exception:
+                        pass
         else:
             raise
 
-    # Fallback: Get raw response and parse JSON
+    # Fallback: Get raw response and parse JSON/YAML
     raw_resp = llm.invoke(prompt)
     content = raw_resp.content if hasattr(raw_resp, "content") else str(raw_resp)
 
     # Try to extract JSON from the response
     # Look for JSON block in markdown code blocks first
-    json_match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", content)
+    json_match = re.search(r"```(?:json)?\\s*([\\s\\S]*?)\\s*```", content)
     if json_match:
         json_str = json_match.group(1)
-    else:
-        # Try to find JSON object directly
-        json_match = re.search(r"\{[\s\S]*\}", content)
-        if json_match:
-            json_str = json_match.group(0)
-        else:
-            raise ValueError(f"Could not extract JSON from response: {content[:200]}...")
+        try:
+            data = json.loads(json_str)
+            return model_class.model_validate(data)
+        except json.JSONDecodeError:
+            pass
 
-    # Parse and validate with Pydantic
-    data = json.loads(json_str)
-    return model_class.model_validate(data)
+    # Try to find JSON object directly
+    json_match = re.search(r"\\{[\\s\\S]*\\}", content)
+    if json_match:
+        try:
+            data = json.loads(json_match.group(0))
+            return model_class.model_validate(data)
+        except json.JSONDecodeError:
+            pass
+
+    # YAML fallback: Try to parse as YAML
+    try:
+        import yaml
+        # Check if content looks like YAML (has colons and doesn't start with {)
+        if ":" in content and not content.strip().startswith("{"):
+            # Clean up the content - remove markdown artifacts
+            yaml_content = content.strip()
+            if yaml_content.startswith("```"):
+                yaml_match = re.search(r"```(?:yaml)?\\s*([\\s\\S]*?)\\s*```", yaml_content)
+                if yaml_match:
+                    yaml_content = yaml_match.group(1)
+
+            data = yaml.safe_load(yaml_content)
+            if isinstance(data, dict):
+                return model_class.model_validate(data)
+    except ImportError:
+        logger.warning("PyYAML not installed, skipping YAML fallback")
+    except Exception as yaml_error:
+        logger.debug(f"YAML parsing failed: {yaml_error}")
+
+    raise ValueError(f"Could not extract JSON from response: {content[:200]}...")
 
 
 # ------------------------------------------------------------
@@ -384,7 +526,7 @@ def compute_diff_preview(task_plan: TaskPlan) -> dict:
     existing_files: list[str] = []
 
     for step in task_plan.implementation_steps:
-        file_path = os.path.join(PROJECT_DIR, step.filepath)
+        file_path = os.path.join(get_project_dir(), step.filepath)
         if os.path.exists(file_path):
             existing_files.append(step.filepath)
         else:
