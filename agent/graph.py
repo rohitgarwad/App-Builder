@@ -235,6 +235,17 @@ def parse_xml_tool_call(content: str, default_filepath: str) -> str | None:
                 elif next_char == '/':
                     file_content_chars.append('/')
                     i += 2
+                elif next_char == 'u' and i + 5 < len(string_content):
+                    # Unicode escape: \uXXXX
+                    hex_chars = string_content[i + 2:i + 6]
+                    try:
+                        char_code = int(hex_chars, 16)
+                        file_content_chars.append(chr(char_code))
+                        i += 6
+                    except (ValueError, OverflowError):
+                        # Invalid unicode escape, keep as-is
+                        file_content_chars.append(char)
+                        i += 1
                 else:
                     # Unknown escape, keep as-is
                     file_content_chars.append(char)
@@ -272,8 +283,13 @@ def run_coder_task(task_description: str, filepath: str, existing_content: str) 
     Returns the result message or raises an exception on failure.
     """
     import re
+    import time
 
     from langchain_core.messages import HumanMessage, SystemMessage
+
+    # Metrics: track timing and method used
+    start_time = time.time()
+    generation_method = "unknown"
 
     # Build messages
     messages = [
@@ -316,21 +332,25 @@ Do NOT include markdown code blocks (```). Just output the raw code."""
             plain_content = plain_response.content if hasattr(plain_response, "content") else str(plain_response)
 
             if plain_content and plain_content.strip():
-                # Clean up any markdown code blocks if present
+                # Clean up any markdown code blocks if present (using regex for robustness)
                 clean_content = plain_content.strip()
-                # Remove markdown code block wrapper if present
-                if clean_content.startswith("```"):
-                    lines = clean_content.split("\n")
-                    # Remove first line (```language)
-                    lines = lines[1:]
-                    # Remove last line if it's just ```
-                    if lines and lines[-1].strip() == "```":
-                        lines = lines[:-1]
-                    clean_content = "\n".join(lines)
+                
+                # Pattern 1: Full code block with language ```lang\n...\n```
+                code_block_match = re.match(r'^```\w*\n(.*?)\n```$', clean_content, re.DOTALL)
+                if code_block_match:
+                    clean_content = code_block_match.group(1)
+                else:
+                    # Pattern 2: Code block that starts with ``` (any variant)
+                    clean_content = re.sub(r'^```\w*\n?', '', clean_content)
+                    clean_content = re.sub(r'\n?```$', '', clean_content)
+                
+                # Remove any residual markdown artifacts
+                clean_content = clean_content.strip()
 
                 if clean_content.strip():
                     result = write_file.invoke({"filename": filepath, "content": clean_content})
-                    logger.info(f"Wrote file using plain LLM fallback: {filepath}")
+                    elapsed = time.time() - start_time
+                    logger.info(f"Generated {filepath} in {elapsed:.2f}s via plain_llm_fallback")
                     return result
         except Exception as fallback_error:
             logger.error(f"Plain LLM fallback also failed for {filepath}: {fallback_error}")
@@ -348,7 +368,8 @@ Do NOT include markdown code blocks (```). Just output the raw code."""
 
             if tool_name == "write_file":
                 result = write_file.invoke(tool_args)
-                logger.info(f"Successfully wrote file: {tool_args.get('filename', filepath)}")
+                elapsed = time.time() - start_time
+                logger.info(f"Generated {filepath} in {elapsed:.2f}s via native_tool_call")
                 return result
             elif tool_name == "read_file":
                 # Execute but don't return - we still need to write the file
@@ -373,6 +394,8 @@ Do NOT include markdown code blocks (```). Just output the raw code."""
     if content:
         result = parse_xml_tool_call(content, filepath)
         if result:
+            elapsed = time.time() - start_time
+            logger.info(f"Generated {filepath} in {elapsed:.2f}s via xml_fallback")
             return result
 
         # If content looks like code, write it directly
@@ -382,7 +405,8 @@ Do NOT include markdown code blocks (```). Just output the raw code."""
             content_stripped = re.sub(r"</?function[^>]*>", "", content_stripped).strip()
             if content_stripped:
                 result = write_file.invoke({"filename": filepath, "content": content_stripped})
-                logger.info(f"Wrote file from content: {filepath}")
+                elapsed = time.time() - start_time
+                logger.info(f"Generated {filepath} in {elapsed:.2f}s via content_extraction")
                 return result
     # Log warning if we couldn't process the response
     logger.warning(f"No tool call detected for {filepath}. Response: {content[:500] if content else 'empty'}...")

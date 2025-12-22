@@ -62,6 +62,26 @@ def validate_javascript(content: str) -> dict:
         if re.search(r"<[A-Z][a-zA-Z]*", content):  # JSX component pattern
             warnings.append("JSX detected but React import may be missing")
     
+    # Enhanced import validation
+    import_lines = re.findall(r"^import\s+.+$", content, re.MULTILINE)
+    for import_line in import_lines:
+        # Check for incomplete imports
+        if import_line.count("{") != import_line.count("}"):
+            errors.append(f"Malformed import: {import_line[:50]}...")
+        # Check for missing 'from' in named imports
+        if "{" in import_line and "from" not in import_line:
+            errors.append(f"Missing 'from' in import: {import_line[:50]}...")
+    
+    # Check for common React hooks without import
+    react_hooks = ["useState", "useEffect", "useRef", "useMemo", "useCallback", "useContext"]
+    for hook in react_hooks:
+        if f"{hook}(" in content:
+            if hook not in content.split("import")[0] if "import" in content else True:
+                # Check if imported
+                import_section = content[:content.find("function")] if "function" in content else content[:500]
+                if hook not in import_section:
+                    warnings.append(f"'{hook}' used but may not be imported from React")
+    
     # Check for common typos
     if "fucntion" in content:
         errors.append("Typo: 'fucntion' should be 'function'")
@@ -69,6 +89,48 @@ def validate_javascript(content: str) -> dict:
         errors.append("Typo: 'retrun' should be 'return'")
     if "cosnt" in content:
         errors.append("Typo: 'cosnt' should be 'const'")
+    
+    return {
+        "valid": len(errors) == 0,
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+
+def validate_typescript(content: str) -> dict:
+    """
+    TypeScript-specific syntax validation.
+    Extends JavaScript validation with TS-specific checks.
+    
+    Returns:
+        dict: {"valid": bool, "errors": list[str], "warnings": list[str]}
+    """
+    # Start with JavaScript validation
+    result = validate_javascript(content)
+    errors = result["errors"]
+    warnings = result["warnings"]
+    
+    if not content.strip():
+        return result
+    
+    # TypeScript-specific checks
+    
+    # Check for 'any' type overuse
+    any_count = len(re.findall(r':\s*any\b', content))
+    if any_count > 3:
+        warnings.append(f"Excessive use of 'any' type ({any_count} occurrences) - consider using proper types")
+    
+    # Check for missing type annotations in function parameters
+    func_matches = re.findall(r'function\s+\w+\s*\(([^)]*)\)', content)
+    for params in func_matches:
+        if params.strip() and ':' not in params:
+            warnings.append("Function parameters may be missing type annotations")
+            break
+    
+    # Check for interface/type definitions
+    if 'interface ' not in content and 'type ' not in content:
+        if 'Props' in content or 'State' in content:
+            warnings.append("Consider defining interfaces for Props/State types")
     
     return {
         "valid": len(errors) == 0,
@@ -212,7 +274,10 @@ def validate_file(filepath: str, content: str) -> dict:
     """
     filepath_lower = filepath.lower()
     
-    if filepath_lower.endswith((".js", ".jsx", ".ts", ".tsx")):
+    if filepath_lower.endswith((".ts", ".tsx")):
+        result = validate_typescript(content)
+        result["type"] = "typescript"
+    elif filepath_lower.endswith((".js", ".jsx")):
         result = validate_javascript(content)
         result["type"] = "javascript"
     elif filepath_lower.endswith(".css"):

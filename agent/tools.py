@@ -30,6 +30,9 @@ MAX_FILE_SIZE_BYTES: Final[int] = 500 * 1024  # 500 KB default limit
 # Current project directory (set dynamically per build)
 _current_project_dir: str | None = None
 
+# File diff tracking: stores original content before writes
+_file_diffs: dict[str, dict] = {}  # {filepath: {"before": str, "after": str}}
+
 
 def get_project_dir() -> str:
     """Get the current project directory."""
@@ -74,8 +77,46 @@ def set_project_dir(project_name: str) -> str:
 
 def reset_project_dir():
     """Reset to no project directory (for testing)."""
-    global _current_project_dir
+    global _current_project_dir, _file_diffs
     _current_project_dir = None
+    _file_diffs = {}
+
+
+def reset_file_diffs():
+    """Clear file diff tracking for a new build."""
+    global _file_diffs
+    _file_diffs = {}
+
+
+def get_file_diffs() -> dict[str, dict]:
+    """
+    Get all file diffs from the current build.
+    
+    Returns:
+        Dict mapping filepath to {"before": old_content, "after": new_content, "is_new": bool}
+    """
+    return _file_diffs.copy()
+
+
+def get_diff_summary() -> str:
+    """Get human-readable summary of file changes."""
+    if not _file_diffs:
+        return "No files modified."
+    
+    new_files = [f for f, d in _file_diffs.items() if d.get("is_new")]
+    modified_files = [f for f, d in _file_diffs.items() if not d.get("is_new")]
+    
+    lines = []
+    if new_files:
+        lines.append(f"New files ({len(new_files)}):")
+        for f in new_files:
+            lines.append(f"  + {f}")
+    if modified_files:
+        lines.append(f"Modified files ({len(modified_files)}):")
+        for f in modified_files:
+            lines.append(f"  ~ {f}")
+    
+    return "\n".join(lines)
 
 
 def ensure_base_directory() -> str:
@@ -234,6 +275,20 @@ def write_file(filename: str, content: str) -> str:
     if not size_ok:
         logger.warning(f"File size check failed for {filename}: {size_error}")
         return f"Error: {size_error}"
+
+    # Unescape content from LLM tool calls
+    # LLM often passes content with literal \n, \t strings that need conversion
+    if "\\n" in content or "\\t" in content:
+        content = (
+            content
+            .replace("\\n", "\n")
+            .replace("\\t", "\t")
+            .replace("\\r", "\r")
+            .replace('\\"', '"')
+            .replace("\\'", "'")
+        )
+        # Handle double-escaped backslashes last
+        content = content.replace("\\\\", "\\")
 
     file_path = os.path.join(project_dir, filename)
 

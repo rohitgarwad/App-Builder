@@ -498,12 +498,26 @@ def invoke_with_fallback(prompt, schema):
 - Prevents cross-build contamination
 - Added `get_project_dir()`, `set_project_dir()` functions
 
-### Code Quality Features (NEW)
+### Code Quality Features (December 2025)
 - **Syntax Validation**: Added `agent/validation.py` with validators for JS, CSS, HTML, JSON
 - **Few-Shot Examples**: Coder prompt now includes working code examples for React, CSS, HTML, and vanilla JS
 - **Auto-Validation**: Every written file is automatically validated and warnings logged
+- **Self-Healing Loop**: Automatic retry on validation failure with error feedback to LLM (max 2 retries)
+- **Enhanced Import Validation**: Checks for malformed imports, missing React hooks imports
+- **Unicode Escape Handling**: XML parser now supports `\uXXXX` unicode escapes
+- **Regex Markdown Cleanup**: Robust markdown code block stripping in plain LLM fallback
+- **Metrics Logging**: Generation timing and method tracking (native_tool_call, xml_fallback, plain_llm_fallback, content_extraction)
 
----
+### Provider System
+- Added **OpenRouter** provider for access to 300+ models via single API
+- Default provider: **Groq** (best free tier - 14,400 requests/day)
+- Default model: `llama-3.3-70b-versatile`
+
+### Additional Features (December 2025)
+- **TypeScript Validation**: TS-specific checks for `any` overuse, missing type annotations
+- **Token Usage Tracking**: New `agent/metrics.py` module tracks tokens per file and build totals
+- **Generation History**: Build metadata stored in `build_history/history.jsonl`
+- **File Diff View**: Track new vs modified files with `get_file_diffs()` and `get_diff_summary()`
 
 ## Questions?
 

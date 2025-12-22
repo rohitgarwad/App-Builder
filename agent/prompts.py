@@ -348,11 +348,25 @@ HTML Entry Point (index.html):
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="root"></div>
-  <script type="module" src="/src/main.jsx"></script>
+  <div class="app">
+    <h1>My App</h1>
+    <!-- Container for dynamic content -->
+    <form id="form">
+      <input id="input" type="text" placeholder="Enter item...">
+      <button type="submit">Add</button>
+    </form>
+    <ul id="list"></ul>
+  </div>
+  <script src="script.js"></script>
 </body>
 </html>
 ```
+
+IMPORTANT: When generating HTML and JavaScript files:
+- Use MATCHING element IDs between HTML and JavaScript
+- If JavaScript uses getElementById('game-board'), HTML must have <div id="game-board">
+- If JavaScript uses querySelector('.cell'), HTML must have elements with class="cell"
+- The HTML structure should match what the JavaScript expects
 
 Vanilla JavaScript (script.js):
 ```javascript

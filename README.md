@@ -23,13 +23,15 @@ Takes a natural‑language prompt (e.g., *"Build a modern todo app"*) and orches
 | **🤖 Three-Stage Pipeline** | **Planner** → **Architect** → **Coder** with self-validation |
 | **⚡ Parallel Execution** | Dependency graph with execution waves for speed |
 | **🌐 Web UI** | Browser-based project builder with real-time progress |
-| **🔌 Multi-LLM Support** | Groq, OpenAI, Anthropic, Google Gemini |
+| **🔌 Multi-LLM Support** | Groq, OpenRouter, OpenAI, Anthropic, Google Gemini |
 | **📋 Project Templates** | FastAPI, Flask, CLI Tool, Data Pipeline, Discord Bot |
 | **📊 Graph Export** | Export dependency graphs as Mermaid, GraphViz, ASCII |
 | **🔄 Incremental Builds** | Skip unchanged files using hash caching |
 | **🖥️ Modern CLI** | Rich terminal UI with Typer |
 | **📁 Project Isolation** | Each build in its own `generated_projects/{name}_{timestamp}/` |
-| **🛡️ Robust Tool Calling** | Forced tool choice with plain LLM fallback |
+| **🛡️ Robust Tool Calling** | Forced tool choice with XML/plain fallback |
+| **✅ Code Validation** | Syntax checking for JS, CSS, HTML, JSON with self-healing |
+| **📈 Metrics Logging** | Generation timing and method tracking |
 
 ---
 
