@@ -211,6 +211,59 @@ async def get_file_content(job_id: str, file_path: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.get("/api/preview/{job_id}/{file_path:path}")
+async def preview_file(job_id: str, file_path: str):
+    """
+    Serve generated files for live preview with correct MIME types.
+    Use this endpoint in an iframe to preview the generated project.
+    """
+    from fastapi.responses import Response
+    import mimetypes
+    
+    if job_id not in active_jobs:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    job = active_jobs[job_id]
+    project_dir = job.get("project_dir")
+    if not project_dir:
+        raise HTTPException(status_code=500, detail="Project directory not found")
+
+    # Default to index.html if no path specified
+    if not file_path or file_path == "":
+        file_path = "index.html"
+
+    full_path = Path(project_dir) / file_path
+    if not full_path.exists():
+        raise HTTPException(status_code=404, detail=f"File not found: {file_path}")
+
+    # Determine MIME type
+    mime_type, _ = mimetypes.guess_type(str(full_path))
+    if mime_type is None:
+        mime_type = "text/plain"
+
+    try:
+        content = full_path.read_bytes()
+        return Response(content=content, media_type=mime_type)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/preview-url/{job_id}")
+async def get_preview_url(job_id: str):
+    """Get the preview URL for a completed build."""
+    if job_id not in active_jobs:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    job = active_jobs[job_id]
+    if job["status"] != BuildStatus.COMPLETED:
+        raise HTTPException(status_code=400, detail="Build not completed")
+    
+    return {
+        "preview_url": f"/api/preview/{job_id}/index.html",
+        "files": job.get("files", [])
+    }
+
+
 # ============================================================
 # WebSocket for real-time progress
 # ============================================================

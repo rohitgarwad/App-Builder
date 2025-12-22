@@ -392,3 +392,138 @@ def format_code(filepath: str, content: str) -> tuple[str, bool]:
     was_changed = content != original
     return content, was_changed
 
+
+def format_with_prettier(filepath: str, content: str) -> tuple[str, bool]:
+    """
+    Format code using Prettier if available.
+    
+    This is a non-blocking function - if Prettier is not installed,
+    it silently falls back to basic formatting.
+    
+    Args:
+        filepath: File path (to determine parser)
+        content: File content to format
+        
+    Returns:
+        Tuple of (formatted_content, was_formatted_by_prettier)
+    """
+    import subprocess
+    import shutil
+    
+    # Check if prettier is available
+    prettier_path = shutil.which("prettier") or shutil.which("npx")
+    if not prettier_path:
+        logger.debug("Prettier not found, skipping external formatting")
+        return content, False
+    
+    # Determine parser based on file extension
+    filepath_lower = filepath.lower()
+    parser = None
+    if filepath_lower.endswith((".js", ".jsx")):
+        parser = "babel"
+    elif filepath_lower.endswith((".ts", ".tsx")):
+        parser = "typescript"
+    elif filepath_lower.endswith(".css"):
+        parser = "css"
+    elif filepath_lower.endswith((".html", ".htm")):
+        parser = "html"
+    elif filepath_lower.endswith(".json"):
+        parser = "json"
+    elif filepath_lower.endswith(".md"):
+        parser = "markdown"
+    
+    if not parser:
+        return content, False
+    
+    try:
+        # Use npx prettier if prettier not directly available
+        if "npx" in prettier_path:
+            cmd = ["npx", "prettier", "--parser", parser, "--stdin-filepath", filepath]
+        else:
+            cmd = ["prettier", "--parser", parser, "--stdin-filepath", filepath]
+        
+        result = subprocess.run(
+            cmd,
+            input=content,
+            capture_output=True,
+            text=True,
+            timeout=10  # 10 second timeout
+        )
+        
+        if result.returncode == 0 and result.stdout:
+            logger.debug(f"Formatted {filepath} with Prettier")
+            return result.stdout, True
+        else:
+            logger.debug(f"Prettier failed for {filepath}: {result.stderr}")
+            return content, False
+            
+    except subprocess.TimeoutExpired:
+        logger.warning(f"Prettier timed out for {filepath}")
+        return content, False
+    except FileNotFoundError:
+        logger.debug("Prettier not found")
+        return content, False
+    except Exception as e:
+        logger.debug(f"Prettier error: {e}")
+        return content, False
+
+
+def run_eslint(filepath: str, content: str) -> list[str]:
+    """
+    Run ESLint on content if available.
+    
+    Returns list of linting issues (empty if ESLint not available or no issues).
+    Non-blocking - returns empty list on any error.
+    """
+    import subprocess
+    import shutil
+    import tempfile
+    import os
+    
+    # Only run on JS/TS files
+    filepath_lower = filepath.lower()
+    if not filepath_lower.endswith((".js", ".jsx", ".ts", ".tsx")):
+        return []
+    
+    # Check if eslint is available
+    eslint_path = shutil.which("eslint") or shutil.which("npx")
+    if not eslint_path:
+        return []
+    
+    try:
+        # Write content to temp file for eslint
+        suffix = os.path.splitext(filepath)[1]
+        with tempfile.NamedTemporaryFile(mode="w", suffix=suffix, delete=False, encoding="utf-8") as f:
+            f.write(content)
+            temp_path = f.name
+        
+        try:
+            if "npx" in eslint_path:
+                cmd = ["npx", "eslint", "--no-eslintrc", "--format", "compact", temp_path]
+            else:
+                cmd = ["eslint", "--no-eslintrc", "--format", "compact", temp_path]
+            
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=15
+            )
+            
+            # Parse output for issues
+            issues = []
+            for line in result.stdout.split("\n"):
+                if line.strip() and ":" in line:
+                    # Extract just the message part
+                    parts = line.split(":")
+                    if len(parts) >= 4:
+                        issues.append(parts[-1].strip())
+            
+            return issues[:5]  # Limit to 5 issues
+            
+        finally:
+            os.unlink(temp_path)
+            
+    except Exception as e:
+        logger.debug(f"ESLint error: {e}")
+        return []

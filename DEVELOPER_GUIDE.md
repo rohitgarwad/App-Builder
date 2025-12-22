@@ -518,6 +518,8 @@ def invoke_with_fallback(prompt, schema):
 - **Token Usage Tracking**: New `agent/metrics.py` module tracks tokens per file and build totals
 - **Generation History**: Build metadata stored in `build_history/history.jsonl`
 - **File Diff View**: Track new vs modified files with `get_file_diffs()` and `get_diff_summary()`
+- **Live Preview**: API endpoints to preview generated projects (`/api/preview/{job_id}/{path}`)
+- **ESLint/Prettier Integration**: `format_with_prettier()` and `run_eslint()` functions (non-blocking)
 
 ## Questions?
 

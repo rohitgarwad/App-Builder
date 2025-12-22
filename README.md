@@ -30,8 +30,11 @@ Takes a natural‑language prompt (e.g., *"Build a modern todo app"*) and orches
 | **🖥️ Modern CLI** | Rich terminal UI with Typer |
 | **📁 Project Isolation** | Each build in its own `generated_projects/{name}_{timestamp}/` |
 | **🛡️ Robust Tool Calling** | Forced tool choice with XML/plain fallback |
-| **✅ Code Validation** | Syntax checking for JS, CSS, HTML, JSON with self-healing |
-| **📈 Metrics Logging** | Generation timing and method tracking |
+| **✅ Code Validation** | Syntax checking for JS, CSS, HTML, JSON, TypeScript |
+| **📈 Metrics Logging** | Generation timing, token usage, and method tracking |
+| **📦 Export to ZIP** | Download generated projects as ZIP files |
+| **👁️ Live Preview** | Preview generated HTML/CSS/JS in browser |
+| **🧹 Prettier/ESLint** | Auto-format code with external tools (if available) |
 
 ---
 
